@@ -115,8 +115,27 @@ function itemFromMusicNode(n) {
 
 async function youtubeSearch(q) {
   const client = await yt();
-  const res = await withTimeout(client.search(q, { type: 'video' }), 15000);
-  return [...res.results].filter((n) => n.type === 'Video').map(itemFromVideoNode).filter(Boolean).slice(0, 20);
+  let items = [];
+  try {
+    const res = await withTimeout(client.search(q, { type: 'video' }), 15000);
+    // Desde servidores en la nube YouTube a veces responde con otro formato (LockupView) en vez de Video.
+    items = [...(res.results || [])]
+      .map((n) => (n.type === 'Video' ? itemFromVideoNode(n) : n.type === 'LockupView' ? itemFromPlaylistNode(n) : null))
+      .filter(Boolean);
+  } catch (e) { console.warn('Búsqueda de YouTube falló:', e.message); }
+  // Respaldo: si YouTube no dio nada, se usa el buscador de YouTube Music (mismos videos, otra puerta).
+  if (!items.length) {
+    const music = await withTimeout(client.music.search(q, { type: 'video' }), 15000);
+    for (const section of music.contents || []) {
+      if (section.type !== 'MusicShelf') continue;
+      for (const n of section.contents || []) {
+        const it = itemFromMusicNode(n);
+        if (it) items.push({ ...it, s: 'YouTube' });
+      }
+    }
+    if (!items.length) items = (await ytmusicSearch(q)).map((it) => ({ ...it, s: 'YouTube' }));
+  }
+  return items.slice(0, 20);
 }
 
 async function ytmusicSearch(q) {
