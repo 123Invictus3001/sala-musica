@@ -449,6 +449,8 @@ export async function resolveInput(parsed, onBatch) {
       const info = await withTimeout(client.getBasicInfo(parsed.id), 20000);
       const b = info.basic_info;
       if (!b || info.playability_status?.status === 'ERROR') throw new Error('Ese video no está disponible');
+      // Desde la nube YouTube a veces pide «confirmar que no eres un bot» y no da el título: usar el respaldo.
+      if (!b.title) throw new Error('sin datos');
       it = {
         p: 'youtube', s: parsed.music ? 'YouTube Music' : 'YouTube', r: parsed.id,
         t: b.title || 'Video de YouTube', a: (b.author || '').replace(/ - Topic$/, ''), d: b.duration || 0, th: ytThumb(parsed.id),
@@ -459,6 +461,8 @@ export async function resolveInput(parsed, onBatch) {
       if (!res || !res.ok) throw new Error('No pude leer ese video (puede ser privado o estar bloqueado en tu país)');
       const j = await res.json();
       it = { p: 'youtube', s: parsed.music ? 'YouTube Music' : 'YouTube', r: parsed.id, t: j.title || 'Video de YouTube', a: j.author_name || '', d: 0, th: ytThumb(parsed.id) };
+      // oEmbed no da la duración: se busca el mismo video para obtenerla (si falla, queda en 0).
+      try { const hit = (await youtubeSearch(parsed.id)).find((x) => x.r === parsed.id); if (hit?.d) it.d = hit.d; } catch { /* sin duración */ }
     }
     await onBatch([it]);
     return { title: it.t, count: 1, kind: 'track' };
