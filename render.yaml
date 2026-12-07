@@ -1,0 +1,21 @@
+# Configuración para publicar la Sala Musical en Render (https://render.com) desde GitHub.
+services:
+  - type: web
+    name: sala-musical
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/index.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: AUTH_SECRET
+        generateValue: true
+      # Opcionales (se llenan en Render → Environment):
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      - key: SPOTIFY_CLIENT_SECRET
+        sync: false

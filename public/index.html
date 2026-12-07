@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sala Musical</title>
+  <meta name="theme-color" content="#0a0508">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23160a0e'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23551226' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='11' fill='%23e5253d'/%3E%3Ccircle cx='32' cy='32' r='3' fill='%23160a0e'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ INICIO ============ -->
+  <section id="view-home" class="view home hidden">
+    <header class="topbar">
+      <a class="logo" href="/" data-nav><span class="logo-disc"></span>Sala Musical</a>
+      <div class="account-chip" id="home-account"></div>
+    </header>
+    <main class="home-main">
+      <div class="home-copy">
+        <h1>Pongan la misma canción.</h1>
+        <p class="lead">Crea una sala, manda el link y escuchen juntos lo que quieran de YouTube, SoundCloud y Spotify. Hay charla de texto para cuando la música está muy fuerte, y llamada de voz si la necesitan.</p>
+        <div class="home-actions">
+          <button class="btn btn-primary btn-lg" id="btn-create"><i data-i="plus"></i>Crear sala</button>
+        </div>
+        <form class="join-form" id="join-form" autocomplete="off">
+          <label for="join-code">¿Ya tienes un código?</label>
+          <div class="join-row">
+            <input id="join-code" placeholder="Pega el código o el link de la sala" spellcheck="false">
+            <button class="btn" type="submit">Unirme</button>
+          </div>
+        </form>
+        <p class="fine">No necesitas cuenta: puedes entrar como invitado.</p>
+      </div>
+      <div class="home-art" aria-hidden="true">
+        <div class="vinyl vinyl-big"><span class="vinyl-label"></span></div>
+        <div class="vinyl-arm"></div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ============ ENTRADA (antes de la sala) ============ -->
+  <section id="view-lobby" class="view lobby hidden">
+    <header class="topbar">
+      <a class="logo" href="/" data-nav><span class="logo-disc"></span>Sala Musical</a>
+    </header>
+    <main class="lobby-main">
+      <div class="lobby-card">
+        <p class="lobby-kicker">Te invitaron a la sala</p>
+        <h2 class="lobby-code" id="lobby-code">······</h2>
+
+        <div id="lobby-logged" class="lobby-logged hidden">
+          <span class="avatar" id="lobby-avatar"></span>
+          <div><strong id="lobby-user"></strong><br><button class="link" id="btn-switch-account" type="button">Usar otra cuenta o entrar como invitado</button></div>
+        </div>
+
+        <div id="lobby-forms">
+          <div class="seg" role="tablist" aria-label="Cómo quieres entrar">
+            <button role="tab" class="seg-btn on" data-mode="guest" type="button">Invitado</button>
+            <button role="tab" class="seg-btn" data-mode="login" type="button">Tengo cuenta</button>
+            <button role="tab" class="seg-btn" data-mode="register" type="button">Crear cuenta</button>
+          </div>
+          <form id="lobby-form" autocomplete="on">
+            <div class="field" data-for="guest">
+              <label for="f-name">¿Cómo te llamas?</label>
+              <input id="f-name" maxlength="24" placeholder="Tu nombre en la sala" autocomplete="nickname">
+            </div>
+            <div class="field hidden" data-for="login register">
+              <label for="f-user">Usuario</label>
+              <input id="f-user" maxlength="20" autocomplete="username" spellcheck="false">
+            </div>
+            <div class="field hidden" data-for="login register">
+              <label for="f-pass">Contraseña</label>
+              <input id="f-pass" type="password" maxlength="100" autocomplete="current-password">
+            </div>
+            <p class="form-error" id="lobby-error" role="alert"></p>
+            <button class="btn btn-primary btn-lg btn-block" id="btn-enter" type="submit">Entrar como invitado</button>
+          </form>
+        </div>
+        <p class="fine">Al entrar no se activa tu micrófono. Dentro de la sala eliges cuándo unirte a la llamada.</p>
+      </div>
+    </main>
+  </section>
+
+  <!-- ============ SALA ============ -->
+  <section id="view-room" class="view room hidden">
+    <header class="room-top">
+      <a class="logo" href="/" data-nav title="Salir al inicio"><span class="logo-disc"></span><span class="logo-text">Sala Musical</span></a>
+      <button class="code-chip" id="btn-copy-code" title="Copiar el código"><span id="room-code">······</span><i data-i="copy"></i></button>
+      <div class="room-top-right">
+        <span class="viewers" id="viewers"><i data-i="users"></i><span id="viewers-n">1</span> en la sala</span>
+        <button class="btn btn-primary" id="btn-share"><i data-i="link"></i>Compartir</button>
+        <button class="btn btn-ghost" id="btn-leave" title="Salir de la sala"><i data-i="logout"></i>Salir</button>
+      </div>
+    </header>
+
+    <div class="room-body">
+      <!-- Columna del reproductor -->
+      <section class="stage-col">
+        <div class="stage" id="stage">
+          <div class="stage-ambient" id="stage-ambient"></div>
+          <div class="stage-frame">
+            <div id="player-mount"></div>
+            <div class="stage-empty" id="stage-empty">
+              <div class="vinyl"><span class="vinyl-label"></span></div>
+              <p class="stage-empty-title">Todavía no suena nada</p>
+              <p class="stage-empty-sub">Pega un link en la cola o busca una canción.</p>
+              <button class="btn btn-primary" id="btn-empty-add"><i data-i="plus"></i>Agregar música</button>
+            </div>
+            <div class="stage-loading hidden" id="stage-loading"><span class="spinner"></span><span id="stage-loading-text">Preparando…</span></div>
+            <div class="stage-block" id="stage-block"></div>
+            <div class="audio-gate hidden" id="audio-gate">
+              <button class="btn btn-primary btn-lg" id="btn-audio-gate"><i data-i="volume"></i>Activar el sonido</button>
+              <p>Tu navegador bloqueó el audio automático.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="now" id="now">
+          <div class="now-text">
+            <h2 id="now-title">Nada sonando</h2>
+            <p id="now-sub">Cuando alguien agregue música aparecerá aquí.</p>
+          </div>
+          <a class="now-open hidden" id="now-open" target="_blank" rel="noopener">Abrir en <span id="now-open-src"></span></a>
+        </div>
+
+        <div class="transport">
+          <div class="seek">
+            <span class="time" id="t-cur">0:00</span>
+            <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Posición de la canción">
+            <span class="time" id="t-dur">0:00</span>
+          </div>
+          <div class="controls">
+            <div class="controls-mid">
+              <button class="ib" id="btn-shuffle" title="Mezclar la cola"><i data-i="shuffle"></i></button>
+              <button class="ib ib-lg" id="btn-prev" title="Anterior"><i data-i="prev"></i></button>
+              <button class="ib ib-play" id="btn-play" title="Reproducir o pausar"><i data-i="play"></i></button>
+              <button class="ib ib-lg" id="btn-next" title="Siguiente"><i data-i="next"></i></button>
+              <button class="ib" id="btn-repeat" title="Repetir"><i data-i="repeat"></i></button>
+            </div>
+            <div class="controls-vol">
+              <button class="ib" id="btn-mute" title="Silenciar la música solo para ti"><i data-i="volume"></i></button>
+              <input type="range" id="vol" min="0" max="100" value="80" aria-label="Volumen de la música (solo el tuyo)">
+              <span class="vol-note" id="vol-note">Solo tú</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel lateral -->
+      <aside class="side">
+        <nav class="tabs" role="tablist">
+          <button class="tab on" data-tab="queue" role="tab">Cola <span class="count" id="count-queue">0</span></button>
+          <button class="tab" data-tab="search" role="tab">Buscar</button>
+          <button class="tab" data-tab="chat" role="tab">Charla <span class="count count-alert hidden" id="count-chat">0</span></button>
+          <button class="tab" data-tab="people" role="tab">Gente <span class="count" id="count-people">1</span></button>
+        </nav>
+
+        <div class="panels">
+          <!-- Cola -->
+          <div class="panel on" id="panel-queue">
+            <form class="addbar" id="add-form" autocomplete="off">
+              <i data-i="link"></i>
+              <input id="add-input" placeholder="Pega un link de canción o playlist" spellcheck="false">
+              <button class="btn btn-small" type="submit">Agregar</button>
+            </form>
+            <div class="adding hidden" id="adding"></div>
+            <div class="queue-tools">
+              <span id="queue-hint" class="muted"></span>
+              <span class="spacer"></span>
+              <button class="link" id="btn-clear" type="button">Vaciar</button>
+            </div>
+            <ol class="queue" id="queue"></ol>
+            <div class="empty-note hidden" id="queue-empty">La cola está vacía. Pega un link arriba o usa la pestaña Buscar.</div>
+          </div>
+
+          <!-- Buscar -->
+          <div class="panel" id="panel-search">
+            <form class="addbar" id="search-form" autocomplete="off">
+              <i data-i="search"></i>
+              <input id="search-input" placeholder="Canción, artista… o pega un link" spellcheck="false">
+              <button class="btn btn-small" type="submit">Buscar</button>
+            </form>
+            <div class="chips" id="source-chips" role="radiogroup" aria-label="Dónde buscar">
+              <button class="chip on" data-src="ytmusic" type="button">YouTube Music</button>
+              <button class="chip" data-src="youtube" type="button">YouTube</button>
+              <button class="chip" data-src="soundcloud" type="button">SoundCloud</button>
+              <button class="chip" data-src="spotify" type="button">Spotify</button>
+            </div>
+            <div class="search-note hidden" id="spotify-note"></div>
+            <ul class="results" id="results"></ul>
+            <div class="empty-note" id="results-empty">Elige dónde buscar y escribe lo que quieras escuchar. Con el botón de cada resultado lo pones a sonar ya, de siguiente o al final.</div>
+          </div>
+
+          <!-- Charla -->
+          <div class="panel" id="panel-chat">
+            <div class="chat-log" id="chat-log" aria-live="polite"></div>
+            <form class="chat-form" id="chat-form" autocomplete="off">
+              <input id="chat-input" placeholder="Escribe un mensaje" maxlength="500">
+              <button class="ib ib-send" type="submit" title="Enviar"><i data-i="send"></i></button>
+            </form>
+          </div>
+
+          <!-- Gente -->
+          <div class="panel" id="panel-people">
+            <ul class="people" id="people"></ul>
+            <div class="host-settings hidden" id="host-settings">
+              <p class="muted">Quién controla la música</p>
+              <div class="seg seg-small">
+                <button class="seg-btn on" data-controls="all" type="button">Todos</button>
+                <button class="seg-btn" data-controls="host" type="button">Solo el anfitrión</button>
+              </div>
+            </div>
+            <button class="btn btn-ghost btn-block" id="btn-invite" type="button"><i data-i="copy"></i>Copiar el link para invitar</button>
+          </div>
+        </div>
+
+        <!-- Barra de llamada -->
+        <div class="callbar" id="callbar">
+          <div class="call-status" id="call-status">
+            <span class="call-dot"></span>
+            <span id="call-status-text">Nadie en la llamada</span>
+          </div>
+          <div class="call-actions" id="call-actions"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<!-- Ajustes de audio / unirse a la llamada -->
+<dialog id="audio-dialog" class="dialog">
+  <form method="dialog" id="audio-form">
+    <header class="dialog-head">
+      <h3 id="audio-title">Unirte a la llamada</h3>
+      <button class="ib" type="button" id="audio-close" title="Cerrar"><i data-i="x"></i></button>
+    </header>
+    <p class="muted" id="audio-intro">Elige tu micrófono y dónde quieres oír a los demás. Si conectas unos audífonos, aparecen solos en la lista.</p>
+
+    <div class="field">
+      <label for="sel-mic">Micrófono</label>
+      <select id="sel-mic"></select>
+      <div class="meter" aria-hidden="true"><span id="meter-bar"></span></div>
+      <p class="hint" id="mic-hint">Habla para ver si te escucha.</p>
+    </div>
+
+    <div class="field">
+      <label for="sel-out">Salida de las voces</label>
+      <select id="sel-out"></select>
+      <p class="hint" id="out-hint"></p>
+    </div>
+
+    <div class="switches">
+      <label class="switch"><input type="checkbox" id="opt-echo" checked><span>Cancelar el eco</span></label>
+      <label class="switch"><input type="checkbox" id="opt-noise" checked><span>Reducir el ruido de fondo</span></label>
+      <label class="switch"><input type="checkbox" id="opt-agc" checked><span>Ajustar el volumen del micrófono solo</span></label>
+    </div>
+
+    <div class="field">
+      <label class="switch"><input type="checkbox" id="opt-duck" checked><span>Bajar la música cuando alguien habla</span></label>
+      <div class="duck-row" id="duck-row">
+        <input type="range" id="duck-level" min="10" max="80" value="30" aria-label="Qué tanto baja la música">
+        <span class="vol-note" id="duck-label">Baja al 30%</span>
+      </div>
+    </div>
+
+    <p class="form-error" id="audio-error" role="alert"></p>
+    <footer class="dialog-foot">
+      <button class="btn btn-ghost" type="button" id="audio-cancel">Cancelar</button>
+      <button class="btn btn-primary" type="submit" id="audio-confirm">Unirme a la llamada</button>
+    </footer>
+  </form>
+</dialog>
+
+<div id="toasts" aria-live="polite"></div>
+<div id="audio-sink"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
