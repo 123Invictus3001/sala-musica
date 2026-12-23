@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as providers from './providers.js';
 import * as auth from './auth.js';
+import { lyrics } from './letras.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -62,7 +63,7 @@ const rooms = new Map();
 
 function newRoom(code) {
   const room = {
-    code, hostKey: null, controls: 'all', repeat: 'off',
+    code, hostKey: null, controls: 'all', repeat: 'off', radio: true, radioList: [], radioFor: null, swapping: 0,
     members: new Map(), queue: [], current: null, history: [],
     pb: { paused: true, pos: 0, startedAt: 0, v: 0, itemId: null },
     chat: [], seq: 0, itemSeq: 0,
@@ -141,6 +142,7 @@ function setPlayback(room, { paused, pos }) {
 async function startItem(room, item) {
   const ticket = ++room.seq;
   room.current = item;
+  delete item.failed;
   // Spotify no se puede reproducir sincronizado desde un iframe: usamos su equivalente en YouTube
   if (item.p === 'spotify' && !item.alt) {
     room.pb = { paused: true, pos: 0, startedAt: 0, v: room.pb.v + 1, itemId: item.id };
@@ -157,6 +159,71 @@ async function startItem(room, item) {
   // Arranca 1.2 s después para que todos alcancen a cargar el reproductor
   setPlayback(room, { paused: false, pos: -1.2 });
   prefetchNext(room);
+  if (!room.queue.length) fillRadio(room);
+}
+
+// ---- misma canción, otra plataforma ----
+const SOURCES = { ytmusic: 'YouTube Music', youtube: 'YouTube', soundcloud: 'SoundCloud' };
+const sourceOf = (x) => (x.p === 'soundcloud' ? 'soundcloud' : x.s === 'YouTube' ? 'youtube' : 'ytmusic');
+const playingRef = (item) => (item.alt || item).r;
+
+function useVersion(item, v) {
+  if (item.d0 === undefined) item.d0 = item.d;
+  if (!v || (v.p === item.p && v.r === item.r)) { delete item.alt; item.d = item.d0; }
+  else { item.alt = { p: v.p, r: v.r, s: v.s }; item.d = v.d || item.d0; }
+}
+
+// Cambia de plataforma sin perder el segundo en el que va. Mientras se busca, sigue sonando la actual.
+async function switchSource(room, source, by) {
+  const item = room.current;
+  if (!item) return false;
+  const ticket = ++room.swapping;
+  let v = null;
+  if (item.p !== 'spotify' && sourceOf(item) === source && !item.failed?.includes(item.r)) v = item;
+  else v = await providers.findOn(source, { ...item, d: item.d0 ?? item.d }, item.failed?.at(-1)).catch(() => null);
+  if (ticket !== room.swapping || room.current !== item) return true; // alguien ya cambió otra cosa
+  if (!v || item.failed?.includes(v.r)) return false;
+  const { paused } = room.pb, pos = posNow(room);
+  useVersion(item, v);
+  setPlayback(room, { paused, pos: item.d ? Math.min(pos, Math.max(0, item.d - 2)) : pos });
+  if (by) sys(room, `${by} pasó «${item.t}» a ${SOURCES[source]}`);
+  return true;
+}
+
+// Si una plataforma falla, se intenta la misma canción en las otras antes de saltarla.
+async function rescue(room, badRef) {
+  const item = room.current;
+  if (!item || playingRef(item) !== badRef || item.failed?.includes(badRef)) return; // ya se está atendiendo
+  (item.failed ??= []).push(badRef);
+  const ticket = room.seq;
+  if (item.failed.length <= 3) {
+    for (const source of ['ytmusic', 'soundcloud', 'youtube']) {
+      const before = room.swapping;
+      const ok = await switchSource(room, source, null);
+      if (ticket !== room.seq || room.current !== item) return;
+      if (ok) { if (room.swapping === before + 1) sys(room, `«${item.t}» falló en su plataforma; sigue en ${SOURCES[source]}.`); return; }
+    }
+  }
+  sys(room, `«${item.t}» no se puede reproducir aquí; paso a la siguiente.`);
+  advance(room, {});
+}
+
+// ---- música parecida cuando se acaba la cola ----
+async function fillRadio(room) {
+  const item = room.current;
+  if (!room.radio || !item || room.radioList.length > 2 || room.radioFor === item.id) return;
+  room.radioFor = item.id;
+  try {
+    const heard = new Set([...room.history, item].flatMap((x) => [x.r, x.alt?.r, x.t.toLowerCase()]));
+    const list = (await providers.related(item)).filter((x) => !heard.has(x.r) && !heard.has(x.t.toLowerCase()));
+    if (room.radioFor === item.id) room.radioList = list.slice(0, 15);
+  } catch (e) { console.warn('No pude buscar música parecida:', e.message); }
+}
+
+function nextFromRadio(room) {
+  const c = cleanItem(room.radioList.shift());
+  if (!c) return null;
+  return { ...c, id: `i${++room.itemSeq}`, by: 'la radio', byId: null };
 }
 
 function prefetchNext(room) {
@@ -175,6 +242,7 @@ function stopAll(room) {
 }
 
 function advance(room, { fromEnded = false } = {}) {
+  if (room.current && room.waitingRadio === room.current.id) return; // ya se está buscando la siguiente
   if (fromEnded && room.repeat === 'one' && room.current) return startItem(room, room.current);
   if (room.current) {
     room.history.push(room.current);
@@ -184,6 +252,23 @@ function advance(room, { fromEnded = false } = {}) {
   if (!next && room.repeat === 'all' && room.history.length) {
     room.queue = room.history.splice(0);
     next = room.queue.shift();
+  }
+  if (!next && room.radio) {
+    next = nextFromRadio(room);
+    if (!next && room.current) {
+      // Todavía no hay parecidas: se buscan ahora, sin tapar lo que alguien agregue mientras tanto.
+      const last = room.current, ticket = ++room.seq;
+      room.radioFor = null;
+      room.waitingRadio = last.id;
+      fillRadio(room).then(() => {
+        room.waitingRadio = null;
+        if (room.seq !== ticket || room.current !== last) return;
+        const item = room.queue.shift() || nextFromRadio(room);
+        pushQueue(room, true);
+        if (item) startItem(room, item); else stopAll(room);
+      });
+      return pushQueue(room, true);
+    }
   }
   pushQueue(room, true);
   if (!next) { room.current = null; return stopAll(room); }
@@ -238,7 +323,7 @@ const isHost = (room, m) => m.key === room.hostKey;
 
 function snapshot(room, me) {
   return {
-    code: room.code, controls: room.controls, repeat: room.repeat,
+    code: room.code, controls: room.controls, repeat: room.repeat, radio: room.radio,
     queue: room.queue, current: room.current, pb: room.pb,
     members: membersList(room), chat: room.chat.slice(-80),
     me: { id: me.id, pk: me.pk, name: me.name, color: me.color, guest: me.guest },
@@ -311,6 +396,13 @@ app.get('/api/search', rateLimit('search', 40, 60000), async (req, res) => {
     const why = /fetch failed|ENOTFOUND|ECONN/.test(e.message) ? 'no hay conexión con el servicio' : e.message;
     res.status(502).json({ error: `No pude buscar en ${name} ahora mismo (${why}). Intenta de nuevo o pega el link directo.` });
   }
+});
+
+app.get('/api/lyrics', rateLimit('lyrics', 60, 60000), async (req, res) => {
+  const t = clip(req.query.t, 200), a = clip(req.query.a, 200), d = Math.round(Number(req.query.d) || 0);
+  if (!t) return res.status(400).json({ error: 'Falta el título' });
+  try { res.json(await lyrics(t, a, d)); }
+  catch { res.status(502).json({ error: 'El servicio de letras no respondió.' }); }
 });
 
 app.use(express.static(PUBLIC, { index: false, maxAge: 0 }));
@@ -563,13 +655,30 @@ wss.on('connection', (ws, req) => {
         if (!canControl(room, me)) return;
         if (!['off', 'all', 'one'].includes(msg.mode)) return;
         room.repeat = msg.mode;
-        bcast(room, { t: 'settings', repeat: room.repeat, controls: room.controls });
+        bcast(room, { t: 'settings', repeat: room.repeat, controls: room.controls, radio: room.radio });
+        break;
+      }
+      case 'radio': {
+        if (!canControl(room, me)) return;
+        room.radio = !!msg.on;
+        if (room.radio && !room.queue.length) { room.radioFor = null; fillRadio(room); }
+        bcast(room, { t: 'settings', repeat: room.repeat, controls: room.controls, radio: room.radio });
+        break;
+      }
+      case 'switchSource': {
+        if (!room.current || !canControl(room, me)) return;
+        if (!Object.hasOwn(SOURCES, msg.source)) return;
+        const title = room.current.t;
+        switchSource(room, msg.source, me.name).then((ok) => {
+          send(ws, { t: 'switched', ok });
+          if (!ok) send(ws, { t: 'toast', kind: 'error', text: `No encontré «${title}» en ${SOURCES[msg.source]}. Sigue sonando donde estaba.` });
+        });
         break;
       }
       case 'settings': {
         if (!isHost(room, me)) return;
         if (['all', 'host'].includes(msg.controls)) room.controls = msg.controls;
-        bcast(room, { t: 'settings', repeat: room.repeat, controls: room.controls });
+        bcast(room, { t: 'settings', repeat: room.repeat, controls: room.controls, radio: room.radio });
         sys(room, room.controls === 'all' ? 'Todos pueden controlar la música' : 'Solo el anfitrión controla la música');
         break;
       }
@@ -599,10 +708,11 @@ wss.on('connection', (ws, req) => {
       }
       case 'playerError': {
         if (room.current?.id !== msg.itemId) return;
-        const hard = [100, 101, 150].includes(Number(msg.code));
+        // Con la referencia se descartan avisos atrasados de la versión que ya cambiamos
+        if (msg.ref && msg.ref !== playingRef(room.current)) return;
+        const hard = [100, 101, 150, -2].includes(Number(msg.code));
         if (hard) {
-          sys(room, `«${room.current.t}» no se puede reproducir aquí; paso a la siguiente.`);
-          advance(room, {});
+          rescue(room, playingRef(room.current));
         } else {
           sys(room, `A ${me.name} le falla «${room.current.t}» (${clip(msg.text || 'error del reproductor', 80)}).`);
         }

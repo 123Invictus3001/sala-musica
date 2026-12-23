@@ -1,6 +1,7 @@
 // Sala Musical — interfaz
 import { hydrateIcons, iconEl, h } from './icons.js';
 import { PlayerHost } from './player.js';
+import { initScene } from './escena.js';
 import { Voice, MicMeter, listDevices, hasSinkId, explainMicError } from './voice.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -18,7 +19,7 @@ const S = {
   config: { sources: {}, iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] },
   token: null, user: null, lobbyMode: 'guest', identity: null,
   code: null, ws: null, retry: 0, leaving: false, fatal: false, welcomed: false, retryTimer: null,
-  me: null, members: [], controls: 'all', repeat: 'off', queue: [], current: null, preparing: false,
+  me: null, members: [], controls: 'all', repeat: 'off', radio: true, switching: null, queue: [], current: null, preparing: false,
   pb: { paused: true, pos: 0, startedAt: 0, v: 0, itemId: null },
   chat: [], unread: 0, tab: 'queue', queueShown: 100,
   offset: 0, samples: [], pinged: false,
@@ -29,6 +30,7 @@ const S = {
   loadedKey: null, loadDone: false, lastSeek: 0, appliedV: -1, notPlayingSince: 0, seeking: false, errSent: null,
 };
 window.__sala = S; // para depurar y probar
+let scene = null; // luz, letra y modo ambiente
 
 // ---------------------------------------------------------------------------
 // Utilidades
@@ -277,13 +279,14 @@ function handle(m) {
     case 'welcome': onWelcome(m); break;
     case 'members': S.members = m.members; renderMembers(); break;
     case 'peerLeft': voice?.drop(m.id); break;
-    case 'queue': S.queue = m.queue; renderQueue(); break;
+    case 'queue': S.queue = m.queue; renderQueue(); scene.queue(); break;
+    case 'switched': S.switching = null; renderNow(); break;
     case 'playback':
       S.pb = m.pb; S.current = m.current; S.preparing = !!m.preparing;
       if (!S.pinged) S.offset = m.serverNow - Date.now();
-      renderNow(); renderTransport(); applyPlayback();
+      renderNow(); renderTransport(); scene.update(); applyPlayback();
       break;
-    case 'settings': S.repeat = m.repeat; S.controls = m.controls; renderTransport(); renderQueue(); renderPeople(); break;
+    case 'settings': S.repeat = m.repeat; S.controls = m.controls; S.radio = m.radio; renderTransport(); renderNow(); renderQueue(); renderPeople(); break;
     case 'chat': addChat(m.msg); break;
     case 'toast': toast(m.text, m.kind); break;
     case 'adding': onAdding(m); break;
@@ -303,7 +306,7 @@ function onWelcome(m) {
   S.welcomed = true; S.retry = 0;
   banner(null);
   if (!S.pinged) S.offset = m.serverNow - Date.now();
-  S.me = m.me; S.members = m.members; S.controls = m.controls; S.repeat = m.repeat;
+  S.me = m.me; S.members = m.members; S.controls = m.controls; S.repeat = m.repeat; S.radio = m.radio; S.switching = null;
   S.queue = m.queue; S.current = m.current; S.pb = m.pb; S.preparing = false;
   S.chat = m.chat;
   show('room');
@@ -312,7 +315,7 @@ function onWelcome(m) {
   $('#chat-log').replaceChildren();
   m.chat.forEach((c) => renderChat(c, true));
   scrollChat(true);
-  renderMembers(); renderQueue(); renderNow(); renderTransport();
+  renderMembers(); renderQueue(); renderNow(); renderTransport(); scene.update();
   if (reconnect && S.inCall && voice) {
     // El servidor nos sacó de la llamada al caerse la conexión: la rehacemos
     voice.resetPeers();
@@ -330,6 +333,7 @@ function teardownRoom() {
   player.stop();
   S.welcomed = false; S.current = null; S.queue = []; S.members = []; S.loadedKey = null; S.speaking.clear();
   S.chat = []; S.unread = 0; S.results = []; S.queueShown = 100;
+  scene.leave();
   banner(null);
 }
 
@@ -348,7 +352,14 @@ const player = new PlayerHost($('#player-mount'), {
   onError: (code) => {
     if (!S.current || S.errSent === S.current.id) return;
     S.errSent = S.current.id;
-    send({ t: 'playerError', itemId: S.current.id, code });
+    send({ t: 'playerError', itemId: S.current.id, code, ref: (S.current.alt || S.current).r });
+  },
+  onSwapFail: () => {
+    const name = { soundcloud: 'SoundCloud', youtube: 'YouTube' }[(S.current?.alt || S.current)?.p] || 'La otra plataforma';
+    toast(`${name} no arrancó en tu navegador. La canción sigue sonando donde estaba.`, 'error');
+    // Quien pidió el cambio lo deshace para toda la sala
+    if (S.swapFrom && S.swapFrom.id === S.current?.id) send({ t: 'switchSource', source: S.swapFrom.source });
+    S.swapFrom = null;
   },
   onPlaying: () => { if (S.pb.paused) player.pause(); showLoading(false); showGate(false); },
 });
@@ -374,10 +385,11 @@ async function applyPlayback() {
   if (cur.p === 'spotify' && !cur.alt) { showLoading('Buscando esta canción en YouTube…'); return; }
   const key = `${cur.id}|${cur.alt?.r || ''}`;
   if (S.loadedKey === key) return;
+  const swap = !!S.loadedKey && !S.pb.paused && S.loadedKey.split('|')[0] === cur.id && player.isPlaying(); // misma canción, otra plataforma
   S.loadedKey = key; S.loadDone = false; S.appliedV = S.pb.v; S.lastSeek = 0; S.errSent = null;
-  showLoading('Cargando…'); showGate(false);
+  showLoading(swap ? false : 'Cargando…'); showGate(false);
   try {
-    await player.load(cur, Math.max(0, expectedPos()));
+    await player.load(cur, Math.max(0, expectedPos()), swap);
     if (S.loadedKey === key) { S.loadDone = true; S.notPlayingSince = performance.now(); applyVolume(); }
   } catch (e) {
     if (S.loadedKey === key) { showLoading(false); toast(`No pude cargar el reproductor: ${e.message}`, 'error'); }
@@ -410,6 +422,7 @@ setInterval(() => {
     sk.value = dur ? Math.round((shown / dur) * 1000) : 0;
     paintRange(sk);
   }
+  scene.tick(exp);
 
   if (!cur || S.loadedKey !== `${cur.id}|${cur.alt?.r || ''}` || !S.loadDone) return;
 
@@ -427,8 +440,8 @@ setInterval(() => {
   }
   if (exp < 0) { if (player.isPlaying()) player.pause(); return; } // cuenta regresiva de arranque
   if (!player.isPlaying()) {
-    player.play();
-    if (!S.notPlayingSince) S.notPlayingSince = now;
+    if (now - (S.lastPlay || 0) > 900) { S.lastPlay = now; player.play(); }
+    if (!S.notPlayingSince || player.leaving) S.notPlayingSince = now;
     else if (now - S.notPlayingSince > 3500) { showLoading(false); showGate(true); }
     return;
   }
@@ -436,6 +449,8 @@ setInterval(() => {
   const drift = player.getTime() - exp;
   if ((Math.abs(drift) > DRIFT && now - S.lastSeek > 3000) || (fresh && Math.abs(drift) > 0.4)) { player.seek(exp); S.lastSeek = now; }
 }, 200);
+
+scene = initScene({ S, store, send, toast, expectedPos, canControl, fmtTime });
 
 $('#btn-audio-gate').addEventListener('click', () => { showGate(false); player.play(); S.notPlayingSince = performance.now(); });
 
@@ -445,10 +460,19 @@ $('#btn-audio-gate').addEventListener('click', () => { showGate(false); player.p
 function renderNow() {
   const cur = S.current;
   $('#now-title').textContent = cur ? cur.t : 'Nada sonando';
-  $('#now-sub').textContent = cur ? [cur.a, cur.s, cur.by ? `agregada por ${cur.by}` : ''].filter(Boolean).join(' · ') : 'Cuando alguien agregue música aparecerá aquí.';
+  $('#now-sub').textContent = cur ? [cur.a, cur.by ? `agregada por ${cur.by}` : ''].filter(Boolean).join(' · ') : 'Cuando alguien agregue música aparecerá aquí.';
   const open = $('#now-open');
   open.classList.toggle('hidden', !cur);
-  if (cur) { open.href = openUrl(cur); $('#now-open-src').textContent = cur.s; }
+  const at = cur && (cur.alt ? { ...cur, ...cur.alt } : cur); // la versión que suena de verdad
+  if (cur) { open.href = openUrl(at); $('#now-open-src').textContent = at.s || 'YouTube'; }
+  const on = !cur || (cur.p === 'spotify' && !cur.alt) ? null : at.p === 'soundcloud' ? 'soundcloud' : at.s === 'YouTube' ? 'youtube' : 'ytmusic';
+  $('#fuentes').classList.toggle('hidden', !cur);
+  $$('#fuentes .seg-btn').forEach((b) => {
+    b.classList.toggle('on', b.dataset.to === on);
+    b.classList.toggle('va', b.dataset.to === S.switching);
+    b.setAttribute('aria-pressed', String(b.dataset.to === on));
+    b.disabled = !canControl() || !on || !!S.switching;
+  });
   $('#t-dur').textContent = fmtTime(cur?.d || 0);
   document.title = cur ? `${cur.t} · Sala Musical` : `Sala ${S.code} · Sala Musical`;
 }
@@ -470,8 +494,19 @@ function renderTransport() {
   $('#btn-clear').classList.toggle('hidden', !cc);
   $('#btn-mute').replaceChildren(iconEl(S.muted || S.vol === 0 ? 'volumeOff' : 'volume'));
   $('#btn-mute').classList.toggle('on', S.muted);
+  $('#opt-radio').checked = S.radio; $('#opt-radio').disabled = !cc;
+  scene.transport();
 }
 
+$$('#fuentes .seg-btn').forEach((b) => b.addEventListener('click', () => {
+  if (b.classList.contains('on')) return;
+  S.swapFrom = { id: S.current.id, source: $('#fuentes .seg-btn.on')?.dataset.to };
+  S.switching = b.dataset.to; renderNow();
+  send({ t: 'switchSource', source: b.dataset.to });
+  const asked = S.switching;
+  setTimeout(() => { if (S.switching === asked) { S.switching = null; renderNow(); } }, 20000);
+}));
+$('#opt-radio').addEventListener('change', (e) => send({ t: 'radio', on: e.target.checked }));
 $('#btn-play').addEventListener('click', () => send({ t: S.pb.paused ? 'play' : 'pause' }));
 $('#btn-next').addEventListener('click', () => send({ t: 'next' }));
 $('#btn-prev').addEventListener('click', () => send({ t: 'prev' }));

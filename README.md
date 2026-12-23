@@ -6,6 +6,10 @@ Una página web para escuchar música **al mismo tiempo** con tus amigos. Pegan 
 - Cola compartida con links de **YouTube, YouTube Music y SoundCloud**. Si pegas una **playlist**, se agregan **todas** sus canciones, sin importar cuántas sean (hasta 5000; se puede subir).
 - **Buscador** de YouTube Music, YouTube, SoundCloud y Spotify. Tú eliges con qué plataforma se reproduce.
 - Cambiar de canción, pausar o adelantar lo ve **todo el mundo**. El **volumen es individual**.
+- **Luz del contorno**: un resplandor alrededor de la pantalla con los colores de la portada, que late con la música. Se ajusta con el botón del sol. En Chrome o Edge de PC puede seguir el **ritmo real** si compartes el audio de la pestaña.
+- **Cambiar de plataforma sin cortar la canción**: YT Music, YouTube y SoundCloud, en el mismo segundo. Si una falla, la sala prueba en las otras antes de saltarla.
+- **Seguir con parecidas**: cuando se acaba la cola, continúa con canciones similares.
+- **Letra sincronizada** (de LRCLIB) y **modo Ambiente** a pantalla completa con video, letra, reloj y portadas.
 - **Charla de texto** con aviso de mensajes nuevos.
 - **Llamada de voz**: no se entra sola, hay un botón **Unirme a la llamada**. Ahí eliges micrófono y salida de las voces entre los dispositivos que detecte tu PC (parlantes, audífonos, los de la computadora), puedes entrar solo escuchando, y la música **baja sola cuando alguien habla**.
 - Más: votar canciones para que suenen antes, «poner de siguiente», mezclar, repetir, el anfitrión puede dejar el control solo para él, volumen por persona en la llamada, reconexión automática.
@@ -67,6 +71,7 @@ npm test                  # en otra terminal (usa el puerto 3111 con PORT=3111)
 ```
 server/index.js      salas, cola, reproducción sincronizada, charla, señalización de voz
 server/providers.js  detectar links, expandir playlists, buscar (YouTube, SoundCloud, Spotify)
+server/letras.js     letra sincronizada (LRCLIB)
 server/auth.js       cuentas
-public/              la página (app.js, player.js, voice.js, styles.css)
+public/              la página (app.js, player.js, voice.js, luz.js, escena.js, styles.css)
 ```

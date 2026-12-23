@@ -204,6 +204,51 @@ assert.equal(w3.me.name, 'victor_test');
 assert.equal(w3.me.guest, false);
 ok('entrar con cuenta usa el nombre de usuario');
 
+// 19. Cambiar de plataforma, rescate, radio y letra (en una sala aparte)
+{
+  const { json: { code: c2 } } = await post('/api/rooms');
+  const eva = new Client('Eva');
+  await eva.connect(c2);
+  const add = (r, t) => eva.send({ t: 'addItems', items: [{ p: 'youtube', s: 'YouTube Music', r, t, a: 'Alguien', d: 200 }] });
+  add('aaaaaaaaaaa', 'Uno');
+  await eva.wait((m) => m.t === 'playback' && m.current?.t === 'Uno');
+  eva.send({ t: 'seek', pos: 90 });
+  await eva.wait((m) => m.t === 'playback' && m.pb.pos === 90);
+  eva.send({ t: 'switchSource', source: 'soundcloud' });
+  const sw = await eva.wait((m) => m.t === 'playback' && m.current?.alt?.p === 'soundcloud');
+  assert.ok(sw.pb.pos >= 90 && sw.pb.pos < 95 && !sw.pb.paused);
+  eva.send({ t: 'switchSource', source: 'ytmusic' });
+  const back = await eva.wait((m) => m.t === 'playback' && m.pb.v > sw.pb.v);
+  assert.equal(back.current.alt, undefined);
+  assert.ok(back.pb.pos >= 90);
+  ok('cambiar de plataforma conserva el segundo y se puede volver');
+
+  eva.send({ t: 'playerError', itemId: back.current.id, code: 150, ref: 'aaaaaaaaaaa' });
+  eva.send({ t: 'playerError', itemId: back.current.id, code: 150, ref: 'aaaaaaaaaaa' });
+  const res = await eva.wait((m) => m.t === 'playback' && m.pb.v > back.pb.v);
+  assert.equal(res.current.id, back.current.id);
+  assert.ok(res.current.alt);
+  ok('si una plataforma falla, la misma canción sigue en otra');
+
+  for (let i = 0; i < 3; i++) eva.send({ t: 'ended', itemId: res.current.id });
+  const rad = await eva.wait((m) => m.t === 'playback' && m.current && m.current.id !== res.current.id);
+  assert.match(rad.current.t, /Parecida/);
+  await sleep(300);
+  assert.equal(eva.state.current.id, rad.current.id, 'varios avisos de fin solo avanzan una vez');
+  ok('al acabarse la cola sigue con canciones parecidas');
+
+  eva.send({ t: 'radio', on: false });
+  await eva.wait((m) => m.t === 'settings' && m.radio === false);
+  eva.send({ t: 'ended', itemId: rad.current.id });
+  await eva.wait((m) => m.t === 'playback' && m.current === null);
+  ok('con las parecidas apagadas la música termina');
+
+  const ly = await fetch(BASE + '/api/lyrics?t=Uno&a=Alguien&d=200').then((r) => r.json());
+  assert.ok(ly.synced.length > 10);
+  ok('la letra llega con tiempos');
+  eva.close();
+}
+
 [beto, luis].forEach((c) => c.close());
 console.log(`\n${passed} pruebas pasaron ✔`);
 process.exit(0);

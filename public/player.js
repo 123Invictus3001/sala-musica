@@ -76,14 +76,21 @@ class SoundCloudAdapter {
     if (!this.widget) {
       const q = new URLSearchParams({ url: ref, ...Object.fromEntries(Object.entries(this.opts()).map(([k, v]) => [k, String(v)])) });
       this.iframe = document.createElement('iframe');
-      this.iframe.allow = 'autoplay';
+      this.iframe.allow = 'autoplay; encrypted-media'; // sin encrypted-media no suenan las canciones protegidas
       this.iframe.src = `https://w.soundcloud.com/player/?${q}`;
       this.box.appendChild(this.iframe);
       this.widget = window.SC.Widget(this.iframe);
       const E = window.SC.Widget.Events;
       this.widget.bind(E.READY, () => this.onReady());
-      this.widget.bind(E.PLAY_PROGRESS, (d) => { this.time = (d.currentPosition || 0) / 1000; });
-      this.widget.bind(E.PLAY, () => { this.playing = true; this.cb.onPlaying(); });
+      this.widget.bind(E.PLAY_PROGRESS, (d) => {
+        // PLAY puede llegar sin que suene nada (autoplay bloqueado): solo cuenta si el tiempo avanza
+        const t = (d.currentPosition || 0) / 1000;
+        const moved = t > 0 && t !== this.time;
+        this.time = t;
+        if (!moved) return;
+        this.movedAt = performance.now();
+        if (!this.playing) { this.playing = true; this.cb.onPlaying(); }
+      });
       this.widget.bind(E.PAUSE, () => { this.playing = false; });
       this.widget.bind(E.FINISH, () => { this.playing = false; this.cb.onEnded(); });
       this.widget.bind(E.ERROR, () => this.cb.onError(-2));
@@ -102,7 +109,7 @@ class SoundCloudAdapter {
   seek(s) { try { this.widget?.seekTo(s * 1000); this.time = s; } catch { /* nada */ } }
   setVolume(v) { this.vol = v; try { this.widget?.setVolume(Math.round(v * 100)); } catch { /* nada */ } }
   getTime() { return this.time; }
-  isPlaying() { return this.playing; }
+  isPlaying() { return this.playing && performance.now() - this.movedAt < 4000; }
 }
 
 // ---------------------------------------------------------------------------
@@ -157,34 +164,68 @@ export class PlayerHost {
       this.adapters[kind] = new Cls(box, {
         onEnded: () => { if (this.active === this.adapters[kind]) this.cb.onEnded(); },
         onError: (code) => { if (this.active === this.adapters[kind]) this.cb.onError(code); },
-        onPlaying: () => { if (this.active === this.adapters[kind]) this.cb.onPlaying(); },
+        onPlaying: () => { if (this.active === this.adapters[kind]) { this.finishSwap(); this.cb.onPlaying(); } },
       });
       this.adapters[kind].setVolume(this.vol);
     }
     return this.adapters[kind];
   }
 
-  async load(item, start) {
+  // Al cambiar de plataforma la canción actual sigue sonando hasta que la nueva arranca (keep)
+  async load(item, start, keep = false) {
     const src = item.alt || item;
     const kind = this.fake ? 'fake' : src.p;
     if (kind !== 'youtube' && kind !== 'soundcloud' && kind !== 'fake') throw new Error('Fuente no compatible');
     const ad = this.adapter(kind);
+    const old = this.leaving || this.activeKind;
+    clearTimeout(this.leaveTimer);
+    this.leaving = keep && old && old !== kind ? old : null;
     for (const [k, other] of Object.entries(this.adapters)) {
-      if (k !== kind) { other.pause(); this.boxes[k].style.display = 'none'; }
+      if (k !== kind && k !== this.leaving) { other.pause(); this.boxes[k].style.display = 'none'; }
     }
     this.boxes[kind].style.display = 'block';
     this.active = ad;
     this.activeKind = kind;
+    if (this.leaving) this.leaveTimer = setTimeout(() => this.revertSwap(), 9000);
+    this.setVolume(this.vol);
     await ad.load(src.r, start, item);
   }
 
+  // La plataforma nueva no arrancó en este navegador: se sigue con la anterior, que nunca dejó de sonar
+  revertSwap() {
+    if (!this.leaving) return;
+    const k = this.leaving, bad = this.activeKind;
+    this.leaving = null;
+    this.adapters[bad].pause();
+    this.boxes[bad].style.display = 'none';
+    this.active = this.adapters[k];
+    this.activeKind = k;
+    this.setVolume(this.vol);
+    this.cb.onSwapFail();
+  }
+
+  finishSwap() {
+    if (!this.leaving) return;
+    clearTimeout(this.leaveTimer);
+    const k = this.leaving;
+    this.leaving = null;
+    this.adapters[k].pause();
+    this.boxes[k].style.display = 'none';
+    this.setVolume(this.vol);
+  }
+
   play() { this.active?.play(); }
-  pause() { this.active?.pause(); }
+  pause() { this.finishSwap(); this.active?.pause(); }
   seek(s) { this.active?.seek(s); }
   getTime() { return this.active?.getTime() ?? 0; }
   isPlaying() { return !!this.active?.isPlaying(); }
-  setVolume(v) { this.vol = v; for (const a of Object.values(this.adapters)) a.setVolume(v); }
+  setVolume(v) {
+    this.vol = v;
+    for (const [k, a] of Object.entries(this.adapters)) a.setVolume(this.leaving && k !== this.leaving ? 0 : v);
+  }
   stop() {
+    clearTimeout(this.leaveTimer);
+    this.leaving = null;
     for (const [k, a] of Object.entries(this.adapters)) { a.pause(); this.boxes[k].style.display = 'none'; }
     this.active = null;
     this.activeKind = null;

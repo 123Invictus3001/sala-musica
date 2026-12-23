@@ -93,6 +93,8 @@
       <button class="code-chip" id="btn-copy-code" title="Copiar el código"><span id="room-code">······</span><i data-i="copy"></i></button>
       <div class="room-top-right">
         <span class="viewers" id="viewers"><i data-i="users"></i><span id="viewers-n">1</span> en la sala</span>
+        <button class="ib" id="btn-luz" title="Luz del contorno" aria-label="Luz del contorno"><i data-i="sun"></i></button>
+        <button class="btn" id="btn-ambiente" title="Pantalla completa con luz, letra y portadas"><i data-i="expand"></i><span class="btn-texto">Ambiente</span></button>
         <button class="btn btn-primary" id="btn-share"><i data-i="link"></i>Compartir</button>
         <button class="btn btn-ghost" id="btn-leave" title="Salir de la sala"><i data-i="logout"></i>Salir</button>
       </div>
@@ -125,6 +127,11 @@
             <h2 id="now-title">Nada sonando</h2>
             <p id="now-sub">Cuando alguien agregue música aparecerá aquí.</p>
           </div>
+          <div class="seg seg-small fuentes hidden" id="fuentes" role="group" aria-label="Plataforma en la que suena esta canción">
+            <button class="seg-btn" data-to="ytmusic" type="button" title="Seguir esta canción en YouTube Music">YT Music</button>
+            <button class="seg-btn" data-to="youtube" type="button" title="Seguir esta canción en YouTube">YouTube</button>
+            <button class="seg-btn" data-to="soundcloud" type="button" title="Seguir esta canción en SoundCloud">SoundCloud</button>
+          </div>
           <a class="now-open hidden" id="now-open" target="_blank" rel="noopener">Abrir en <span id="now-open-src"></span></a>
         </div>
 
@@ -156,6 +163,7 @@
         <nav class="tabs" role="tablist">
           <button class="tab on" data-tab="queue" role="tab">Cola <span class="count" id="count-queue">0</span></button>
           <button class="tab" data-tab="search" role="tab">Buscar</button>
+          <button class="tab" data-tab="lyrics" role="tab">Letra</button>
           <button class="tab" data-tab="chat" role="tab">Charla <span class="count count-alert hidden" id="count-chat">0</span></button>
           <button class="tab" data-tab="people" role="tab">Gente <span class="count" id="count-people">1</span></button>
         </nav>
@@ -172,6 +180,7 @@
             <div class="queue-tools">
               <span id="queue-hint" class="muted"></span>
               <span class="spacer"></span>
+              <label class="switch switch-mini" title="Cuando se acaba la cola, sigue con canciones parecidas"><input type="checkbox" id="opt-radio" checked><span>Seguir con parecidas</span></label>
               <button class="link" id="btn-clear" type="button">Vaciar</button>
             </div>
             <ol class="queue" id="queue"></ol>
@@ -194,6 +203,18 @@
             <div class="search-note hidden" id="spotify-note"></div>
             <ul class="results" id="results"></ul>
             <div class="empty-note" id="results-empty">Elige dónde buscar y escribe lo que quieras escuchar. Con el botón de cada resultado lo pones a sonar ya, de siguiente o al final.</div>
+          </div>
+
+          <!-- Letra -->
+          <div class="panel" id="panel-lyrics">
+            <div class="letra-ajuste hidden" id="letra-ajuste">
+              <span class="muted" id="letra-desfase">A tiempo</span>
+              <span class="spacer"></span>
+              <button class="link" id="letra-despues" type="button">Retrasar</button>
+              <button class="link" id="letra-antes" type="button">Adelantar</button>
+            </div>
+            <div class="empty-note" id="letra-nota">Cuando suene algo, aquí verás la letra.</div>
+            <div class="letra" id="letra"></div>
           </div>
 
           <!-- Charla -->
@@ -231,6 +252,44 @@
     </div>
   </section>
 </div>
+
+<!-- Modo ambiente (el video queda detrás, es el mismo reproductor) -->
+<section id="amb" class="amb hidden" aria-label="Modo ambiente">
+  <div class="amb-reloj"><p id="amb-dia"></p><p id="amb-hora"></p></div>
+  <button class="ib amb-salir" id="amb-salir" title="Salir del modo ambiente (Esc)" aria-label="Salir del modo ambiente"><i data-i="shrink"></i></button>
+  <div class="amb-letra" id="amb-letra" aria-hidden="true"></div>
+  <div class="amb-abajo">
+    <div class="amb-abanico" id="amb-abanico"></div>
+    <div class="amb-barra">
+      <button class="ib" id="amb-prev" title="Anterior"><i data-i="prev"></i></button>
+      <button class="ib" id="amb-play" title="Reproducir o pausar"><i data-i="play"></i></button>
+      <button class="ib" id="amb-next" title="Siguiente"><i data-i="next"></i></button>
+      <div class="amb-info"><strong id="amb-t"></strong><span id="amb-a"></span><div class="amb-linea"><i id="amb-avance"></i></div></div>
+      <span class="time" id="amb-tiempo"></span>
+    </div>
+  </div>
+</section>
+<canvas id="luz" aria-hidden="true"></canvas>
+
+<!-- Ajustes de la luz -->
+<dialog id="luz-dialog" class="dialog" aria-labelledby="luz-titulo">
+  <header class="dialog-head">
+    <h3 id="luz-titulo">Luz del contorno</h3>
+    <button class="ib" type="button" id="luz-close" title="Cerrar" aria-label="Cerrar"><i data-i="x"></i></button>
+  </header>
+  <p class="muted">Toma los colores de la portada y se mueve con la música. Solo cambia en tu pantalla.</p>
+  <div class="switches">
+    <label class="switch"><input type="checkbox" id="luz-on"><span>Encender la luz</span></label>
+    <label class="switch"><input type="checkbox" id="luz-move"><span>Movimiento con la música</span></label>
+    <label class="switch"><input type="checkbox" id="luz-sparks"><span>Chispas</span></label>
+  </div>
+  <div class="field"><label for="luz-thick">Grosor</label><input type="range" id="luz-thick" min="6" max="50"></div>
+  <div class="field"><label for="luz-glow">Brillo</label><input type="range" id="luz-glow" min="30" max="160"></div>
+  <div class="field">
+    <button class="btn btn-block" type="button" id="luz-real">Usar el ritmo real</button>
+    <p class="hint" id="luz-real-hint"></p>
+  </div>
+</dialog>
 
 <!-- Ajustes de audio / unirse a la llamada -->
 <dialog id="audio-dialog" class="dialog">

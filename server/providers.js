@@ -212,6 +212,79 @@ export async function findOnYouTube(artist, title, durationSec = 0) {
 }
 
 // ---------------------------------------------------------------------------
+// 2b) La misma canción en otra plataforma, y canciones parecidas
+// ---------------------------------------------------------------------------
+// Quita lo que no es parte del nombre: «(Official Video)», «[4K]», «ft. X»…
+export function cleanTitle(t) {
+  const out = String(t || '')
+    .replace(/[([][^)\]]*\b(official|oficial|video|videoclip|audio|lyrics?|letra|visuali[sz]er|hd|4k|hq|mv|remaster(ed|izado)?|explicit)\b[^)\]]*[)\]]/gi, ' ')
+    .replace(/[([]\s*(feat|ft|featuring|con|with)\b\.?[^)\]]*[)\]]/gi, ' ')
+    .replace(/\s(feat|ft|featuring)\.?\s.*$/i, ' ')
+    .replace(/\s\|.*$/, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return out || String(t || '').trim();
+}
+
+// Los videos suelen llamarse «Artista - Canción»: se separa para buscar mejor.
+export function splitTitle(title, artist) {
+  const t = cleanTitle(title);
+  const m = t.match(/^(.{1,80}?)\s+[-–—]\s+(.+)$/);
+  const a = String(artist || '').replace(/ - Topic$|VEVO$/i, '').split(/,| & | x /i)[0].trim();
+  return m ? { a: m[1].split(/,| & | x | ft\.? /i)[0].trim(), t: cleanTitle(m[2]) } : { a, t };
+}
+
+const words = (s) => new Set(String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) || []);
+const VARIANT = ['remix', 'live', 'vivo', 'cover', 'karaoke', 'instrumental', 'slowed', 'sped', 'reverb', 'nightcore', '8d', 'acoustic', 'acustico', 'mashup'];
+
+// Elige la versión más parecida; null si ninguna es de verdad la misma canción.
+export function bestMatch(item, list, exclude = '') {
+  const want = splitTitle(item.t, item.a);
+  const wt = words(want.t), wa = words(want.a), all = words(`${item.t} ${item.a}`);
+  let best = null, top = 0;
+  for (const c of list) {
+    if (!c || c.r === exclude) continue;
+    const have = words(`${c.t} ${c.a}`);
+    const share = (set) => (set.size ? [...set].filter((w) => have.has(w)).length / set.size : 0);
+    const title = share(wt);
+    if (title < 0.6) continue;
+    const by = words(c.a);
+    let score = title * 2 + share(wa);
+    if ([...wa].some((w) => w.length > 2 && by.has(w))) score += 1.2; // la sube el propio artista
+    if (item.d && c.d) {
+      const gap = Math.abs(item.d - c.d);
+      if (c.d < item.d * 0.6) continue; // adelanto de 30 s u otra cosa
+      score += gap <= 3 ? 1 : gap <= 12 ? 0.6 : gap <= 40 ? 0 : -1;
+    }
+    for (const v of VARIANT) if (have.has(v) !== all.has(v)) score -= 1;
+    if (score > top) { top = score; best = c; }
+  }
+  return top >= 1.6 ? best : null;
+}
+
+// source: ytmusic | youtube | soundcloud
+export async function findOn(source, item, exclude = '') {
+  const { a, t } = splitTitle(item.t, item.a);
+  if (MOCK) return { ...mockItems(source, item.t, 1)[0], r: source === 'soundcloud' ? 'https://soundcloud.com/mock-artist/igual' : `mock${source.slice(0, 7).padEnd(7, '0')}`, d: item.d || 0 };
+  return bestMatch(item, await search(source, `${a} ${t}`.trim()), exclude);
+}
+
+// Canciones parecidas (la «radio» de YouTube Music) para que la música no se acabe con la cola.
+export async function related(item) {
+  if (MOCK) return mockItems('ytmusic', 'Parecida', 5).map((x, i) => ({ ...x, r: `radio${String(i).padStart(6, '0')}` }));
+  const src = item.alt || item;
+  let id = src.p === 'youtube' ? src.r : null;
+  if (!id) id = (await findOnYouTube(item.a, item.t, item.d))?.id;
+  if (!id) return [];
+  const client = await yt();
+  const panel = await withTimeout(client.music.getUpNext(id), 15000);
+  return [...(panel.contents || [])].map((n) => {
+    const v = n.type === 'PlaylistPanelVideoWrapper' ? n.primary : n;
+    if (v?.type !== 'PlaylistPanelVideo' || !VID.test(v.video_id || '') || v.video_id === id) return null;
+    return { p: 'youtube', s: 'YouTube Music', r: v.video_id, t: str(v.title), a: (v.artists || []).map((x) => x.name).join(', ') || v.author || '', d: v.duration?.seconds || 0, th: ytThumb(v.video_id) };
+  }).filter((x) => x && x.d < 900);
+}
+
+// ---------------------------------------------------------------------------
 // 3) SoundCloud
 // ---------------------------------------------------------------------------
 let scId = { value: process.env.SOUNDCLOUD_CLIENT_ID || null, at: 0 };
