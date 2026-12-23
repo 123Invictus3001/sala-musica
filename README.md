@@ -11,7 +11,7 @@ Una página web para escuchar música **al mismo tiempo** con tus amigos. Pegan 
 - **Luz en todo el escritorio** (Windows 10 y 11): programa aparte, `LuzSala.exe`, que se descarga desde esa misma ventana. Sigue cualquier música que suene en la PC.
 - **Cambiar de plataforma sin cortar la canción**: YT Music, YouTube y SoundCloud, en el mismo segundo. Si una falla, la sala prueba en las otras antes de saltarla.
 - **Seguir con parecidas**: cuando se acaba la cola, continúa con canciones similares.
-- **Letra automática** (LRCLIB y, si no está ahí, YouTube Music) y **modo Ambiente** a pantalla completa: ver portada, ver letra como karaoke, o las dos.
+- **Letra automática** (LRCLIB y, si no está ahí, YouTube Music o lyrics.ovh) y **modo Ambiente** a pantalla completa: ver portada, ver letra como karaoke, o las dos.
 - **Charla de texto** con aviso de mensajes nuevos.
 - **Llamada de voz**: no se entra sola, hay un botón **Unirme a la llamada**. Ahí eliges micrófono y salida de las voces entre los dispositivos que detecte tu PC (parlantes, audífonos, los de la computadora), puedes entrar solo escuchando, y la música **baja sola cuando alguien habla**.
 - Más: votar canciones para que suenen antes, «poner de siguiente», mezclar, repetir, el anfitrión puede dejar el control solo para él, volumen por persona en la llamada, reconexión automática.

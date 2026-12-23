@@ -69,6 +69,15 @@ async function lookup(title, artist, d) {
   return gap(best) <= 8 || !out.synced.length ? out : { synced: [], plain: best.plainLyrics, src: 'LRCLIB' };
 }
 
+export async function ovh(title, artist) {
+  const { t, a } = splitTitle(title, artist);
+  if (!t || !a) return null;
+  const res = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(a)}/${encodeURIComponent(t)}`, { headers: { 'user-agent': 'sala-musical/1.0' }, signal: AbortSignal.timeout(10000) });
+  if (!res.ok) return null;
+  const plain = String((await res.json()).lyrics || '').replace(/^Paroles de la chanson.*\r?\n/i, '').replace(/\r/g, '').replace(/\n{2,}/g, '\n').trim();
+  return plain ? { synced: [], plain, src: 'lyrics.ovh' } : null;
+}
+
 export async function lyrics(title, artist, d, ref = '') {
   if (process.env.MOCK_PROVIDERS === '1') return { synced: Array.from({ length: 60 }, (_, i) => [i * 3, `Línea de prueba número ${i + 1}`]), plain: '' };
   const key = `${norm(title)}|${norm(artist)}|${d}`;
@@ -76,8 +85,9 @@ export async function lyrics(title, artist, d, ref = '') {
   if (hit && Date.now() - hit.at < hit.ttl) return hit.data;
   let failed = null;
   let data = await lookup(title, artist, d).catch((e) => { failed = e; return null; });
-  // Segundo lugar: la letra que da YouTube Music (sin tiempos)
+  // Segundo lugar: la letra que da YouTube Music (sin tiempos). Desde la nube suele negarla; por eso hay un tercero.
   if (!data) data = await youtubeLyrics({ t: title, a: artist, d }, ref).catch(() => null);
+  if (!data) data = await ovh(title, artist).catch(() => null);
   if (!data && failed) throw failed;
   data ||= { synced: [], plain: '' };
   // Si no hubo tiempos se vuelve a intentar pronto: puede que alguien la agregue
