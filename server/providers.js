@@ -273,8 +273,19 @@ export async function related(item) {
   if (MOCK) return mockItems('ytmusic', 'Parecida', 5).map((x, i) => ({ ...x, r: `radio${String(i).padStart(6, '0')}` }));
   const src = item.alt || item;
   let id = src.p === 'youtube' ? src.r : null;
-  if (!id) id = (await findOnYouTube(item.a, item.t, item.d))?.id;
+  if (!id) id = (await findOnYouTube(item.a, item.t, item.d).catch(() => null))?.id;
   if (!id) return [];
+  const list = await upNext(id).catch((e) => { console.warn('Radio de YouTube Music falló:', e.message); return []; });
+  if (list.length > 2) return list;
+  // Desde la nube YouTube a veces no da la radio: se sigue con otras canciones del mismo artista.
+  const { a, t } = splitTitle(item.t, item.a);
+  const own = words(t);
+  const more = (await ytmusicSearch(a || t)).filter((x) => x.r !== id && x.d < 900 && ![...own].every((w) => words(x.t).has(w)));
+  for (let i = more.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [more[i], more[j]] = [more[j], more[i]]; }
+  return [...list, ...more];
+}
+
+async function upNext(id) {
   const client = await yt();
   const panel = await withTimeout(client.music.getUpNext(id), 15000);
   return [...(panel.contents || [])].map((n) => {
