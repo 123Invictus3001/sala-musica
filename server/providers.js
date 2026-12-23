@@ -285,6 +285,16 @@ export async function related(item) {
   return [...list, ...more];
 }
 
+// Letra que muestra YouTube Music (texto sin tiempos)
+export async function youtubeLyrics(item, ref = '') {
+  const id = VID.test(ref) ? ref : (await findOn('ytmusic', item))?.r;
+  if (!id) return null;
+  const client = await yt();
+  const shelf = await withTimeout(client.music.getLyrics(id), 12000);
+  const plain = str(shelf?.description).trim();
+  return plain ? { synced: [], plain, src: str(shelf.footer).replace(/^Source:\s*/i, '') || 'YouTube Music' } : null;
+}
+
 async function upNext(id) {
   const client = await yt();
   const panel = await withTimeout(client.music.getUpNext(id), 15000);

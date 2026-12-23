@@ -401,7 +401,7 @@ app.get('/api/search', rateLimit('search', 40, 60000), async (req, res) => {
 app.get('/api/lyrics', rateLimit('lyrics', 60, 60000), async (req, res) => {
   const t = clip(req.query.t, 200), a = clip(req.query.a, 200), d = Math.round(Number(req.query.d) || 0);
   if (!t) return res.status(400).json({ error: 'Falta el título' });
-  try { res.json(await lyrics(t, a, d)); }
+  try { res.json(await lyrics(t, a, d, clip(req.query.y, 20))); }
   catch { res.status(502).json({ error: 'El servicio de letras no respondió.' }); }
 });
 

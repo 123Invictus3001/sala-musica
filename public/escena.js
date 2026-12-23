@@ -11,17 +11,22 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
   const DEFAULTS = {
     on: true, thick: 17, glow: 100, react: 100, sparks: true, move: null,
     mode: 'portada', hue: 26, angle: 73, sat: 100, lum: 50,
-    reloj: true, letra: true, portadas: true, letraTam: 100,
+    reloj: true, vista: 'ambas', letraTam: 100, // vista: portada | letra | ambas
   };
   const keyOf = () => (S.user ? `sm_config:${S.user.username.toLowerCase()}` : 'sm_config');
   let prefs = { ...DEFAULTS };
-  function loadPrefs() { prefs = { ...DEFAULTS, ...store.get('sm_luz', {}), ...store.get(keyOf(), {}) }; }
+  function loadPrefs() {
+    const old = store.get(keyOf(), {});
+    if (!old.vista && old.letra !== old.portadas) old.vista = old.letra ? 'letra' : 'portada'; // interruptores de la versión anterior
+    prefs = { ...DEFAULTS, ...store.get('sm_luz', {}), ...old };
+    delete prefs.letra; delete prefs.portadas;
+  }
   loadPrefs();
   const moves = () => prefs.move ?? !calm.matches; // sin elegir, se respeta «reducir movimiento» del sistema
   let cover = paletteOf(null), coverImg = null;
   const palette = () => colorsOf(prefs) || cover;
   const seedOf = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  let seed = 0, frames = null, tock = 0;
+  let seed = 0, frames = null, tock = 0, ambient = false;
   const dlg = $('#luz-dialog'), amb = $('#amb');
   const light = new EdgeLight($('#luz'), () => ({ playing: dlg.open || (S.welcomed && !!S.current && !S.pb.paused), pos: S.current && !S.pb.paused ? expectedPos() : performance.now() / 1000, seed }));
   window.__luz = light;
@@ -30,7 +35,7 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
   const paint = (el) => el.style.setProperty('--p', `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
   const wheel = new Rueda($('#rueda'), () => prefs, (d) => change({ ...d, mode: prefs.mode === 'portada' ? 'tono' : prefs.mode }));
   const RANGES = { thick: '', glow: ' %', react: ' %', sat: ' %', lum: ' %', letraTam: ' %' };
-  const CHECKS = ['on', 'sparks', 'move', 'reloj', 'letra', 'portadas'];
+  const CHECKS = ['on', 'sparks', 'move', 'reloj'];
   function change(d) { Object.assign(prefs, d); applyPrefs(true); }
   function applyPrefs(save) {
     light.set({ on: prefs.on, thick: prefs.thick, glow: prefs.glow / 100, react: prefs.react / 100, sparks: prefs.sparks, move: moves() });
@@ -39,7 +44,15 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
     for (const b of document.querySelectorAll('#cfg-modo .seg-btn')) { b.classList.toggle('on', b.dataset.modo === prefs.mode); b.setAttribute('aria-pressed', String(b.dataset.modo === prefs.mode)); }
     $('#btn-luz').classList.toggle('on', prefs.on);
     document.body.classList.toggle('con-movimiento', prefs.move === true);
-    amb.classList.toggle('sin-reloj', !prefs.reloj); amb.classList.toggle('sin-letra', !prefs.letra); amb.classList.toggle('sin-portadas', !prefs.portadas);
+    amb.classList.toggle('sin-reloj', !prefs.reloj);
+    for (const v of ['portada', 'letra', 'ambas']) amb.classList.toggle(`ver-${v}`, prefs.vista === v);
+    for (const b of document.querySelectorAll('[data-vista]')) { const on = b.dataset.vista === prefs.vista; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    $('#cfg-vista-ayuda').textContent = {
+      portada: 'Las portadas en grande, sin letra.',
+      letra: 'Karaoke: la letra se busca sola en internet y se va pintando mientras suena.',
+      ambas: 'La letra a un lado y las portadas al otro.',
+    }[prefs.vista];
+    placeKar(true);
     document.body.style.setProperty('--letra', prefs.letraTam / 100);
     paintColors(true);
     if (save) store.set(keyOf(), prefs);
@@ -64,6 +77,7 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
   for (const k of CHECKS) $(`#cfg-${k}`).addEventListener('change', (e) => change({ [k]: e.target.checked }));
   for (const k of Object.keys(RANGES)) $(`#cfg-${k}`).addEventListener('input', (e) => change({ [k]: Number(e.target.value), ...((k === 'sat' || k === 'lum') && prefs.mode === 'portada' ? { mode: 'tono' } : {}) }));
   for (const b of document.querySelectorAll('#cfg-modo .seg-btn')) b.addEventListener('click', () => change({ mode: b.dataset.modo }));
+  for (const b of document.querySelectorAll('[data-vista]')) b.addEventListener('click', () => change({ vista: b.dataset.vista }));
   $('#cfg-hex').addEventListener('input', (e) => { const w = hexToWheel(e.target.value); if (w) change({ ...w, mode: prefs.mode === 'portada' || prefs.mode === 'arcoiris' ? 'tono' : prefs.mode }); });
   $('#cfg-hex').addEventListener('blur', () => paintColors(true));
   $('#cfg-reset').addEventListener('click', () => { const { move } = prefs; prefs = { ...DEFAULTS, move }; applyPrefs(true); });
@@ -121,7 +135,7 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
 
   // ---------------------------------------------------------------- letra
   let lyr = { synced: [], plain: '' }, lyrKey = null, line = -2, shift = 0;
-  const panel = $('#letra'), note = $('#letra-nota'), big = $('#amb-letra');
+  const panel = $('#letra'), note = $('#letra-nota'), kar = $('#kar');
   async function loadLyrics(cur) {
     const key = cur ? `${cur.t}|${cur.a}|${cur.d}` : null;
     if (key === lyrKey) return;
@@ -130,17 +144,28 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
     if (!cur) return;
     let msg = 'No encontré la letra de esta canción.';
     try {
-      const r = await fetch(`/api/lyrics?${new URLSearchParams({ t: cur.t, a: cur.a || '', d: cur.d || 0 })}`);
+      const r = await fetch(`/api/lyrics?${new URLSearchParams({ t: cur.t, a: cur.a || '', d: cur.d || 0, ...(cur.p === 'youtube' ? { y: cur.r } : {}) })}`);
       if (!r.ok) throw new Error();
       const j = await r.json();
       if (key !== lyrKey) return;
-      lyr = j;
+      lyr = { ...j, synced: withBreaks(j.synced) };
     } catch { msg = 'El servicio de letras no respondió.'; lyrKey = key === lyrKey ? null : lyrKey; }
     if (lyrKey === key || lyrKey === null) paintLyrics(msg);
   }
+  // Las partes sin voz largas se marcan con ♪ para saber cuándo entrar
+  function withBreaks(L) {
+    const out = [];
+    const singEnd = (l) => l[2] || l[0] + Math.max(1.2, l[1].length * 0.09);
+    if (L.length && L[0][0] > 4) out.push([0, '']);
+    L.forEach((l, i) => {
+      out.push(l);
+      if (l[1] && L[i + 1]?.[1] && L[i + 1][0] - singEnd(l) > 6) out.push([singEnd(l) + 0.3, '']);
+    });
+    return out;
+  }
   function paintLyrics(msg) {
     line = -2;
-    big.replaceChildren();
+    paintKar(msg);
     panel.scrollTop = 0;
     const has = lyr.synced.length > 0;
     $('#letra-ajuste').classList.toggle('hidden', !has);
@@ -156,24 +181,93 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
   }
   function moveShift(d) {
     shift = d ? Math.round((shift + d) * 10) / 10 : 0;
-    $('#letra-desfase').textContent = shift ? `${shift > 0 ? '+' : ''}${shift} s` : 'A tiempo';
+    $('#letra-desfase').textContent = $('#amb-desfase').textContent = shift ? `${shift > 0 ? '+' : ''}${shift} s` : 'A tiempo';
   }
   $('#letra-antes').addEventListener('click', () => moveShift(0.5));
   $('#letra-despues').addEventListener('click', () => moveShift(-0.5));
+  $('#amb-antes').addEventListener('click', () => moveShift(0.5));
+  $('#amb-despues').addEventListener('click', () => moveShift(-0.5));
+
+  // ---------------------------------------------------------------- karaoke (modo ambiente)
+  // Cada palabra lleva su copia clara encima, que se destapa de izquierda a derecha.
+  let karWords = [], karRow = -2, raf = 0;
+  function paintKar(msg) {
+    karWords = []; karRow = -2;
+    kar.style.transform = '';
+    const L = lyr.synced, plain = L.length ? [] : lyr.plain.split('\n').filter((x) => x.trim());
+    amb.classList.toggle('hay-letra', !!(L.length || plain.length)); amb.classList.toggle('a-tiempo', !!L.length);
+    $('#amb-nota').textContent = L.length ? '' : plain.length ? 'Esta letra no trae tiempos: avanza de forma aproximada.' : msg;
+    if (plain.length) { kar.replaceChildren(...plain.map((x) => h('p', {}, x))); return; }
+    kar.replaceChildren(...L.map((l, i) => {
+      const [at, text] = l, next = L[i + 1]?.[0] ?? (S.current?.d || at + 5);
+      let w = l[3];
+      if (!w) {
+        // Sin tiempos por palabra se reparten según lo largo de cada una
+        const bits = text ? text.split(/(?<=\s)/) : ['● ', '● ', '●'];
+        const size = bits.reduce((n, x) => n + x.length, 0);
+        const span = text ? Math.min(Math.max(0.3, next - at - 0.1), Math.max(1, size * 0.085)) : next - at;
+        let sum = 0;
+        w = bits.map((x) => { const r = [at + span * sum / size, x]; sum += x.length; return r; });
+        w.end = at + span;
+      }
+      const end = Math.min(w.end || l[2] || next, Math.max(next, at + 0.3));
+      const spans = [];
+      karWords.push(w.map(([t0, x], k) => {
+        const el = h('span', { class: 'pal', dataset: { x: x.trim() } }, x.trim());
+        spans.push(el, /\s$/.test(x) ? ' ' : '');
+        return { el, t0, t1: Math.max(t0 + 0.06, w[k + 1]?.[0] ?? end), p: -1 };
+      }));
+      return h('p', { class: text ? '' : 'pausa' }, ...spans);
+    }));
+  }
+  const fillWord = (w, p) => { if (w.p !== p) { w.p = p; w.el.style.setProperty('--f', `${(100 - p * 100).toFixed(1)}%`); } };
+  function placeKar(force) {
+    const row = kar.children[Math.max(0, karRow)];
+    if (!ambient || !row) return;
+    if (force) kar.classList.add('ya-mismo');
+    kar.style.transform = `translateY(${-(row.offsetTop + row.offsetHeight / 2)}px)`;
+    if (force) { void kar.offsetHeight; kar.classList.remove('ya-mismo'); }
+  }
+  function goKar(i) {
+    if (i === karRow) return;
+    const jump = Math.abs(i - karRow) > 2;
+    karRow = i;
+    [...kar.children].forEach((el, k) => { el.classList.toggle('es', k === i); el.classList.toggle('ya', k < i); el.classList.toggle('lejos', Math.abs(k - i) > 3); });
+    karWords.forEach((ws, k) => { if (k !== i) for (const w of ws) fillWord(w, k < i ? 1 : 0); });
+    placeKar(jump);
+  }
+  function karFrame() {
+    raf = 0;
+    if (!ambient) return;
+    raf = requestAnimationFrame(karFrame);
+    if (prefs.vista === 'portada' || !S.current) return;
+    const pos = expectedPos();
+    if (!lyr.synced.length) {
+      const n = kar.children.length, d = S.current.d;
+      if (n && d) goKar(Math.min(n - 1, Math.floor(Math.max(0, pos / d - 0.05) / 0.9 * n)));
+      return;
+    }
+    goKar(Math.max(0, lineAt(pos)));
+    for (const w of karWords[karRow] || []) fillWord(w, Math.min(1, Math.max(0, (pos + shift - w.t0) / (w.t1 - w.t0))));
+  }
+  function lineAt(pos) {
+    const L = lyr.synced, t = pos + shift + 0.12;
+    let i = -1;
+    while (i + 1 < L.length && L[i + 1][0] <= t) i++;
+    return i;
+  }
+  addEventListener('resize', () => placeKar(true));
 
   function tickLyrics(pos) {
     const L = lyr.synced;
     if (!L.length) return;
-    const t = pos + shift + 0.2;
-    let i = -1;
-    while (i + 1 < L.length && L[i + 1][0] <= t) i++;
+    const i = lineAt(pos);
     if (i === line) return;
     const jump = Math.abs(i - line) > 1;
     line = i;
     [...panel.children].forEach((el, k) => { el.classList.toggle('ya', k < i); el.classList.toggle('es', k === i); });
     const el = panel.children[Math.max(0, i)];
     if (el && !panel.matches(':hover')) panel.scrollTo({ top: el.offsetTop - panel.clientHeight * 0.38, behavior: jump ? 'auto' : 'smooth' });
-    big.replaceChildren(...[i - 1, i, i + 1].map((k) => h('p', { class: k === i ? 'es' : k < i ? 'ya' : '' }, L[k] ? L[k][1] || '♪' : '\u00a0')));
   }
 
   // ---------------------------------------------------------------- portadas en abanico
@@ -221,7 +315,7 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
   }
 
   // ---------------------------------------------------------------- modo ambiente
-  let ambient = false, idle = 0;
+  let idle = 0;
   const wakeUp = () => { amb.classList.remove('quieto'); clearTimeout(idle); idle = setTimeout(() => { if (!amb.querySelector(':focus-visible')) amb.classList.add('quieto'); }, 4000); };
   function setAmbient(on) {
     if (on === ambient) return;
@@ -231,7 +325,7 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
     for (const el of [$('.room-top'), $('.side'), $('#now'), $('.transport')]) el.inert = on;
     if (on) {
       document.documentElement.requestFullscreen?.().catch(() => {});
-      renderFan(); renderBar(); wakeUp(); tick(expectedPos());
+      renderFan(); renderBar(); wakeUp(); tick(expectedPos()); placeKar(true); if (!raf) raf = requestAnimationFrame(karFrame);
     } else {
       clearTimeout(idle);
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});

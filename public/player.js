@@ -35,10 +35,13 @@ class YouTubeAdapter {
         playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, origin: location.origin },
         events: {
           onReady: resolve,
+          onApiChange: () => { try { this.player.unloadModule('captions'); } catch { /* no hay subtítulos */ } },
           onStateChange: (e) => {
             this.state = e.data;
             if (e.data === 0) this.cb.onEnded();
             if (e.data === 1) this.cb.onPlaying();
+            // La sala ya trae su letra: los subtítulos de YouTube se encimarían
+            if (e.data === 1) try { this.player.unloadModule('captions'); this.player.setOption('captions', 'track', {}); } catch { /* aún no cargan */ }
           },
           onError: (e) => this.cb.onError(e.data),
         },

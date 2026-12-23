@@ -257,7 +257,18 @@
 <section id="amb" class="amb hidden" aria-label="Modo ambiente">
   <div class="amb-reloj"><p id="amb-dia"></p><p id="amb-hora"></p></div>
   <button class="ib amb-salir" id="amb-salir" title="Salir del modo ambiente (Esc)" aria-label="Salir del modo ambiente"><i data-i="shrink"></i></button>
-  <div class="amb-letra" id="amb-letra" aria-hidden="true"></div>
+  <div class="amb-arriba">
+    <div class="seg seg-small" id="amb-vista" role="group" aria-label="Qué se ve">
+      <button class="seg-btn" type="button" data-vista="portada">Portada</button>
+      <button class="seg-btn" type="button" data-vista="letra">Letra</button>
+      <button class="seg-btn" type="button" data-vista="ambas">Las dos</button>
+    </div>
+    <div class="amb-ajuste" id="amb-ajuste" role="group" aria-label="Ajustar los tiempos de la letra">
+      <button class="link" type="button" id="amb-despues">Atrasar</button><span id="amb-desfase">A tiempo</span><button class="link" type="button" id="amb-antes">Adelantar</button>
+    </div>
+  </div>
+  <div class="amb-letra" id="amb-letra" aria-hidden="true"><div class="kar" id="kar"></div></div>
+  <p class="amb-nota" id="amb-nota" role="status"></p>
   <div class="amb-abajo">
     <div class="amb-abanico" id="amb-abanico"></div>
     <div class="amb-barra">
@@ -307,9 +318,13 @@
       <h4>Modo Ambiente y letra</h4>
       <div class="switches">
         <label class="switch"><input type="checkbox" id="cfg-reloj"><span>Mostrar el reloj</span></label>
-        <label class="switch"><input type="checkbox" id="cfg-letra"><span>Mostrar la letra</span></label>
-        <label class="switch"><input type="checkbox" id="cfg-portadas"><span>Mostrar las portadas</span></label>
       </div>
+      <div class="seg seg-small" id="cfg-vista" role="group" aria-label="Qué se ve en el modo Ambiente">
+        <button class="seg-btn" type="button" data-vista="portada">Ver portada</button>
+        <button class="seg-btn" type="button" data-vista="letra">Ver letra</button>
+        <button class="seg-btn" type="button" data-vista="ambas">Las dos</button>
+      </div>
+      <p class="hint" id="cfg-vista-ayuda"></p>
         <div class="cfg-fila"><label for="cfg-letraTam">Tamaño de la letra</label><output id="cfg-letraTam-v" for="cfg-letraTam"></output><input type="range" id="cfg-letraTam" min="70" max="150"></div>
     </section>
   </div>
