@@ -65,6 +65,10 @@ El audio va directo entre navegadores. Algunas redes (datos móviles, escuelas) 
 
 El código está en `luz-escritorio/LuzSala.cs`. Se compila con doble clic en `luz-escritorio/compilar.bat` (usa el compilador que ya trae Windows) y queda en `public/descargas/`. Escucha la salida de audio del sistema, nunca el micrófono, y toma la portada de los controles multimedia de Windows. No está firmado, así que Windows puede mostrar un aviso la primera vez.
 
+## Vista previa del link
+
+Al compartir la página o una sala, WhatsApp muestra una imagen con título y descripción. Los textos están al final de `server/index.js` (función `sendPage`) y el diseño en `vista-previa/plantilla.html`. Para rehacer las imágenes: `python vista-previa/generar.py`, y luego sube el número de `?v=1` en `sendPage` para que no se use la imagen vieja.
+
 ## Pruebas
 
 ```

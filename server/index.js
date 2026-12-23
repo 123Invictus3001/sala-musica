@@ -2,6 +2,7 @@
 import './env.js';
 import express from 'express';
 import http from 'node:http';
+import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -406,9 +407,38 @@ app.get('/api/lyrics', rateLimit('lyrics', 60, 60000), async (req, res) => {
 });
 
 app.use(express.static(PUBLIC, { index: false, maxAge: 0 }));
-const indexFile = path.join(PUBLIC, 'index.html');
-app.get('/', (req, res) => res.sendFile(indexFile));
-app.get('/r/:code', (req, res) => res.sendFile(indexFile));
+// Vista previa al compartir el link (WhatsApp, etc.): las etiquetas van ya escritas en el HTML
+// porque esas apps no ejecutan JavaScript, y con direcciones completas.
+const indexHtml = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
+const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function sendPage(req, res, { title, desc, url, image, alt }) {
+  const base = (process.env.RENDER_EXTERNAL_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  const img = `${base}/${image}?v=1`; // subir el número al cambiar la imagen
+  const tags = [
+    ['name', 'description', desc],
+    ['property', 'og:title', title], ['property', 'og:description', desc],
+    ['property', 'og:url', base + url], ['property', 'og:type', 'website'],
+    ['property', 'og:site_name', 'Sala Musical'], ['property', 'og:locale', 'es_LA'],
+    ['property', 'og:image', img], ['property', 'og:image:type', 'image/jpeg'],
+    ['property', 'og:image:width', 1200], ['property', 'og:image:height', 630], ['property', 'og:image:alt', alt],
+    ['name', 'twitter:card', 'summary_large_image'], ['name', 'twitter:title', title],
+    ['name', 'twitter:description', desc], ['name', 'twitter:image', img],
+  ].map(([k, n, v]) => `<meta ${k}="${n}" content="${esc(v)}">`).join('\n  ');
+  res.set('Cache-Control', 'public, max-age=0').type('html').send(indexHtml.replace(/<!--VISTA-PREVIA.*?-->/, () => tags));
+}
+app.get('/', (req, res) => sendPage(req, res, {
+  title: 'Sala Musical: escuchen juntos la misma canción',
+  desc: 'Crea una sala, manda el link y escuchen a la vez YouTube, SoundCloud y Spotify. Con charla, llamada y karaoke. Sin cuenta.',
+  url: '/', image: 'vista-inicio.jpg', alt: 'Sala Musical. Pongan la misma canción.',
+}));
+app.get('/r/:code', (req, res) => {
+  const code = /^[a-z0-9]{3,12}$/i.test(req.params.code) ? req.params.code.toUpperCase() : '';
+  sendPage(req, res, {
+    title: code ? `Te invitaron a la sala ${code} · Sala Musical` : 'Te invitaron a una sala · Sala Musical',
+    desc: 'Toca el link para entrar y escuchar la misma música al mismo tiempo. No necesitas cuenta.',
+    url: code ? `/r/${code}` : '/', image: 'vista-sala.jpg', alt: 'Sala Musical. Ven a escuchar conmigo.',
+  });
+});
 
 const server = http.createServer(app);
 

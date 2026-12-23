@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Diseño de la imagen que sale al compartir el link. "?sala" cambia el titular por el de invitación. -->
+<html lang="es"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=block" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1200px;height:630px;overflow:hidden;position:relative;color:#f6ecee;font-family:'Bricolage Grotesque',sans-serif;
+ background:radial-gradient(760px 620px at 82% 50%,rgba(229,37,61,.5),rgba(138,26,56,.22) 48%,transparent 74%),radial-gradient(800px 500px at 0 0,rgba(138,26,56,.55),transparent 65%),#08050a}
+.v{position:absolute;width:640px;height:640px;left:706px;top:-5px;border-radius:50%;
+ background:repeating-radial-gradient(circle,transparent 0 6px,rgba(255,255,255,.035) 6.6px 7.4px,transparent 8px 11px),
+ conic-gradient(from 30deg,#170a10,#4a1a2c 10%,#0e070a 22%,#4a1a2c 35%,#170a10 50%,#4a1a2c 62%,#0e070a 74%,#4a1a2c 88%,#170a10);
+ box-shadow:0 30px 90px rgba(0,0,0,.7),inset 0 0 0 2px rgba(255,255,255,.08)}
+.v i{position:absolute;inset:32%;border-radius:50%;background:radial-gradient(circle at 32% 28%,#ff5a6a,#c21d3a 52%,#70122e)}
+.v i::after{content:'';position:absolute;inset:44%;border-radius:50%;background:#08050a}
+.luz{position:absolute;inset:0;box-shadow:inset 0 0 0 5px #ff4d5e,inset 0 0 26px 6px rgba(255,77,94,.75),inset 0 0 90px 10px rgba(229,37,61,.38)}
+.t{position:absolute;left:68px;top:62px;bottom:62px;width:690px;display:flex;flex-direction:column;justify-content:space-between}
+.l{display:flex;align-items:center;gap:20px;font-weight:700;font-size:46px;letter-spacing:-.02em}
+.l span{width:64px;height:64px;border-radius:50%;background:radial-gradient(circle closest-side,#08050a 0 14%,#e5253d 15% 40%,#1a0b12 41% 66%,#5a1a30 67% 72%,#1a0b12 73%);box-shadow:0 0 0 2px rgba(255,90,110,.45)}
+h1{font-weight:800;font-size:116px;line-height:.93;letter-spacing:-.04em;text-shadow:0 4px 40px rgba(8,5,10,.8)}
+</style></head><body>
+<div class="v"><i></i></div><div class="luz"></div>
+<div class="t"><div class="l"><span></span>Sala Musical</div><h1 id="h">Pongan<br>la misma<br>canción.</h1></div>
+<script>if(location.search==='?sala')document.getElementById('h').innerHTML='Ven a<br>escuchar<br>conmigo.'</script>
+</body></html>

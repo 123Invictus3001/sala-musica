@@ -249,6 +249,23 @@ ok('entrar con cuenta usa el nombre de usuario');
   eva.close();
 }
 
+{
+  for (const [ruta, imagen] of [['/', 'vista-inicio.jpg'], ['/r/ABC234', 'vista-sala.jpg']]) {
+    const html = await fetch(BASE + ruta).then((r) => r.text());
+    const meta = (n) => html.match(new RegExp(`(?:property|name)="${n}" content="([^"]*)"`))?.[1];
+    assert.ok(meta('og:title').length < 60 && meta('og:description').length < 150);
+    assert.equal(meta('og:url'), BASE + ruta);
+    assert.equal(meta('twitter:card'), 'summary_large_image');
+    assert.ok(meta('og:image').startsWith(`${BASE}/${imagen}`));
+    const img = await fetch(meta('og:image'));
+    assert.equal(img.headers.get('content-type'), 'image/jpeg');
+    assert.ok((await img.arrayBuffer()).byteLength < 300 * 1024);
+  }
+  const raro = await fetch(BASE + '/r/%22%3E%3Cscript%3Ex').then((r) => r.text());
+  assert.ok(!raro.includes('"><script>x') && raro.includes('Te invitaron a una sala'));
+  ok('el link compartido lleva título, descripción e imagen');
+}
+
 [beto, luis].forEach((c) => c.close());
 console.log(`\n${passed} pruebas pasaron ✔`);
 process.exit(0);
