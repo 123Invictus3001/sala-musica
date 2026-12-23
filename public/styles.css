@@ -458,3 +458,33 @@ button.verso:hover { opacity: 0.8; }
 }
 #luz-dialog::backdrop { background: rgba(4, 2, 5, 0.25); backdrop-filter: none; }
 .toast-accion { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+/* ---------- configuración personal ---------- */
+.cfg { width: min(800px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
+.cfg > .muted { margin-bottom: 14px; }
+.cfg-cuerpo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 34px; align-items: start; }
+.cfg h4 { margin: 0 0 10px; font-family: var(--font-display); font-size: 17px; }
+.cfg .btn + .hint + h4 { margin-top: 20px; }
+.cfg .switches { gap: 10px; margin-bottom: 14px; }
+.cfg-color { display: grid; gap: 12px; }
+.cfg-color .seg-btn { padding: 6px 4px; }
+#rueda { width: min(100%, 270px); aspect-ratio: 1; justify-self: center; touch-action: none; cursor: grab; border-radius: 50%; }
+#rueda:active { cursor: grabbing; }
+.cfg-codigo { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.cfg .cfg-codigo .muted { margin: 0 auto 0 0; }
+.cfg-codigo input { width: 104px; padding: 7px 10px; font-weight: 600; letter-spacing: .04em; }
+.cfg-color .hint { min-height: 3.2em; }
+.cfg-fila { display: grid; grid-template-columns: 1fr auto; font-size: 14px; margin-bottom: 6px; }
+.cfg-fila label { font-weight: 600; }
+.cfg-fila output { color: var(--ash); font-variant-numeric: tabular-nums; }
+.cfg-fila input { grid-column: 1 / -1; }
+.cfg #luz-real { margin: 6px 0 8px; }
+.cfg-pie { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.cfg-pie .btn { text-decoration: none; }
+.sin-reloj .amb-reloj, .sin-letra .amb-letra, .sin-portadas .amb-abanico { display: none; }
+.verso { font-size: calc(21px * var(--letra, 1)); }
+.letra.fija .verso { font-size: calc(15.5px * var(--letra, 1)); }
+.amb-letra p { font-size: calc(clamp(17px, 1.5vw, 24px) * var(--letra, 1)); }
+.amb-letra p.es { font-size: calc(clamp(26px, 2.7vw, 44px) * var(--letra, 1)); }
+@media (max-width: 700px) { .cfg-cuerpo { grid-template-columns: 1fr; gap: 20px; } .cfg { padding: 18px; } .cfg-pie { flex-wrap: wrap; } }
+@media (pointer: coarse) { #cfg-escritorio { display: none; } } /* el programa es solo para PC */

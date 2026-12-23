@@ -93,7 +93,7 @@
       <button class="code-chip" id="btn-copy-code" title="Copiar el código"><span id="room-code">······</span><i data-i="copy"></i></button>
       <div class="room-top-right">
         <span class="viewers" id="viewers"><i data-i="users"></i><span id="viewers-n">1</span> en la sala</span>
-        <button class="ib" id="btn-luz" title="Luz del contorno" aria-label="Luz del contorno"><i data-i="sun"></i></button>
+        <button class="ib" id="btn-luz" title="Tu configuración: luz, colores y ambiente" aria-label="Tu configuración"><i data-i="settings"></i></button>
         <button class="btn" id="btn-ambiente" title="Pantalla completa con luz, letra y portadas"><i data-i="expand"></i><span class="btn-texto">Ambiente</span></button>
         <button class="btn btn-primary" id="btn-share"><i data-i="link"></i>Compartir</button>
         <button class="btn btn-ghost" id="btn-leave" title="Salir de la sala"><i data-i="logout"></i>Salir</button>
@@ -271,24 +271,52 @@
 </section>
 <canvas id="luz" aria-hidden="true"></canvas>
 
-<!-- Ajustes de la luz -->
-<dialog id="luz-dialog" class="dialog" aria-labelledby="luz-titulo">
+<!-- Configuración personal -->
+<dialog id="luz-dialog" class="dialog cfg" aria-labelledby="luz-titulo">
   <header class="dialog-head">
-    <h3 id="luz-titulo">Luz del contorno</h3>
+    <h3 id="luz-titulo">Tu configuración</h3>
     <button class="ib" type="button" id="luz-close" title="Cerrar" aria-label="Cerrar"><i data-i="x"></i></button>
   </header>
-  <p class="muted">Toma los colores de la portada y se mueve con la música. Solo cambia en tu pantalla.</p>
-  <div class="switches">
-    <label class="switch"><input type="checkbox" id="luz-on"><span>Encender la luz</span></label>
-    <label class="switch"><input type="checkbox" id="luz-move"><span>Movimiento con la música</span></label>
-    <label class="switch"><input type="checkbox" id="luz-sparks"><span>Chispas</span></label>
+  <p class="muted">Es solo tuya: no cambia lo que ven los demás.</p>
+  <div class="cfg-cuerpo">
+    <section class="cfg-color" aria-label="Color de la luz">
+      <div class="seg seg-small" id="cfg-modo" role="group" aria-label="De dónde sale el color">
+        <button class="seg-btn" type="button" data-modo="portada">Portada</button>
+        <button class="seg-btn" type="button" data-modo="tono">Un tono</button>
+        <button class="seg-btn" type="button" data-modo="paleta">Paleta</button>
+        <button class="seg-btn" type="button" data-modo="arcoiris">Arcoíris</button>
+      </div>
+      <canvas id="rueda" tabindex="0" role="slider" aria-label="Tono de la luz. Flechas para girar, Mayús y flechas para el ángulo" aria-valuemin="0" aria-valuemax="359"></canvas>
+      <div class="cfg-codigo"><span id="cfg-datos" class="muted"></span><label for="cfg-hex">#</label><input id="cfg-hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Código del color"></div>
+      <p class="hint" id="cfg-ayuda"></p>
+        <div class="cfg-fila"><label for="cfg-sat">Intensidad del color</label><output id="cfg-sat-v" for="cfg-sat"></output><input type="range" id="cfg-sat" min="0" max="100"></div>
+        <div class="cfg-fila"><label for="cfg-lum">Claridad del color</label><output id="cfg-lum-v" for="cfg-lum"></output><input type="range" id="cfg-lum" min="25" max="75"></div>
+    </section>
+    <section aria-label="Luz y modo Ambiente">
+      <h4>Luz</h4>
+      <div class="switches">
+        <label class="switch"><input type="checkbox" id="cfg-on"><span>Encender la luz</span></label>
+        <label class="switch"><input type="checkbox" id="cfg-move"><span>Movimiento con la música</span></label>
+        <label class="switch"><input type="checkbox" id="cfg-sparks"><span>Chispas</span></label>
+      </div>
+        <div class="cfg-fila"><label for="cfg-thick">Grosor</label><output id="cfg-thick-v" for="cfg-thick"></output><input type="range" id="cfg-thick" min="6" max="50"></div>
+        <div class="cfg-fila"><label for="cfg-glow">Brillo</label><output id="cfg-glow-v" for="cfg-glow"></output><input type="range" id="cfg-glow" min="30" max="160"></div>
+        <div class="cfg-fila"><label for="cfg-react">Fuerza de los golpes</label><output id="cfg-react-v" for="cfg-react"></output><input type="range" id="cfg-react" min="0" max="180"></div>
+      <button class="btn btn-block" type="button" id="luz-real">Usar el ritmo real</button>
+      <p class="hint" id="luz-real-hint"></p>
+      <h4>Modo Ambiente y letra</h4>
+      <div class="switches">
+        <label class="switch"><input type="checkbox" id="cfg-reloj"><span>Mostrar el reloj</span></label>
+        <label class="switch"><input type="checkbox" id="cfg-letra"><span>Mostrar la letra</span></label>
+        <label class="switch"><input type="checkbox" id="cfg-portadas"><span>Mostrar las portadas</span></label>
+      </div>
+        <div class="cfg-fila"><label for="cfg-letraTam">Tamaño de la letra</label><output id="cfg-letraTam-v" for="cfg-letraTam"></output><input type="range" id="cfg-letraTam" min="70" max="150"></div>
+    </section>
   </div>
-  <div class="field"><label for="luz-thick">Grosor</label><input type="range" id="luz-thick" min="6" max="50"></div>
-  <div class="field"><label for="luz-glow">Brillo</label><input type="range" id="luz-glow" min="30" max="160"></div>
-  <div class="field">
-    <button class="btn btn-block" type="button" id="luz-real">Usar el ritmo real</button>
-    <p class="hint" id="luz-real-hint"></p>
-  </div>
+  <footer class="cfg-pie">
+    <a class="btn" id="cfg-escritorio" href="/descargas/LuzSala.exe" download><i data-i="sun"></i>Luz en todo el escritorio (Windows)</a>
+    <button class="link" type="button" id="cfg-reset">Restablecer</button>
+  </footer>
 </dialog>
 
 <!-- Ajustes de audio / unirse a la llamada -->

@@ -142,7 +142,7 @@ export class EdgeLight {
   // state(): { playing, pos, seed } de lo que suena ahora
   constructor(canvas, state) {
     this.canvas = canvas; this.state = state;
-    this.opts = { on: true, thick: 17, glow: 1, sparks: true, move: !calm.matches };
+    this.opts = { on: true, thick: 17, glow: 1, sparks: true, move: !calm.matches, react: 1 };
     this.cur = FALLBACK.map((c) => [...c]); this.target = FALLBACK;
     this.amount = 0; this.bass = 0; this.high = 0; this.flow = 0; this.raf = 0; this.listener = null;
     this.onlisten = () => {};
@@ -170,7 +170,7 @@ export class EdgeLight {
     return true;
   }
   set(opts) { Object.assign(this.opts, opts); this.wake(); }
-  colors(list) { this.target = list; this.wake(); }
+  colors(list, fast = false) { this.target = list; this.rate = fast ? 14 : 1.6; this.wake(); }
   wake() { if (!this.raf && this.gl && !document.hidden) { this.last = performance.now(); this.raf = requestAnimationFrame((n) => this.frame(n)); } }
 
   // Pulso calculado: el tempo sale de la canción y sigue su posición, así toda la sala late igual
@@ -192,7 +192,7 @@ export class EdgeLight {
     this.bass += (beat.bass - this.bass) * (1 - Math.exp(-dt * (beat.bass > this.bass ? 38 : 9)));
     this.high += (beat.high - this.high) * (1 - Math.exp(-dt * 12));
     if (opts.move) this.flow += dt * (0.35 + this.bass * 1.7) * this.amount;
-    const mix = 1 - Math.exp(-dt * 1.6);
+    const mix = 1 - Math.exp(-dt * (this.rate || 1.6));
     this.cur.forEach((c, i) => c.forEach((v, j) => { c[j] = v + (this.target[i][j] - v) * mix; }));
 
     // Media resolución: es un resplandor difuso, no se nota y gasta la cuarta parte
@@ -201,7 +201,7 @@ export class EdgeLight {
     if (this.canvas.width !== w || this.canvas.height !== hh) { this.canvas.width = w; this.canvas.height = hh; gl.viewport(0, 0, w, hh); }
     gl.uniform2f(u.res, w, hh);
     gl.uniform1f(u.t, !opts.move ? 0 : (now / 1000) % 1000); gl.uniform1f(u.flow, this.flow); gl.uniform1f(u.px, px);
-    gl.uniform1f(u.bass, this.bass); gl.uniform1f(u.high, this.high); gl.uniform1f(u.amount, this.amount);
+    gl.uniform1f(u.bass, this.bass * opts.react); gl.uniform1f(u.high, this.high); gl.uniform1f(u.amount, this.amount);
     gl.uniform1f(u.thick, opts.thick * Math.min(1, Math.max(0.45, innerWidth / 1100))); gl.uniform1f(u.glow, opts.glow); gl.uniform1f(u.sparks, opts.sparks && opts.move ? 1 : 0);
     this.cur.forEach((c, i) => gl.uniform3f(u[`c${i}`], (c[0] / 255) ** 1.3, (c[1] / 255) ** 1.3, (c[2] / 255) ** 1.3));
     gl.drawArrays(gl.TRIANGLES, 0, 3);

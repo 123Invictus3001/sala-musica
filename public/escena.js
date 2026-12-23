@@ -1,39 +1,76 @@
 // Todo lo que "viste" la música: luz del contorno, letra que sube, modo ambiente, portadas en abanico e icono de la pestaña.
 import { h, iconEl } from './icons.js';
+import { Rueda, colorsOf, hexToWheel, toHex } from './rueda.js';
 import { EdgeLight, loadCover, paletteOf, canListen, calm } from './luz.js';
 
 const $ = (s) => document.querySelector(s);
 
 export function initScene({ S, store, send, toast, expectedPos, canControl, fmtTime }) {
   // ---------------------------------------------------------------- luz
-  const prefs = { on: true, thick: 17, glow: 100, sparks: true, ...store.get('sm_luz', {}) };
+  // Cada persona tiene su propia configuración (por cuenta, o la de invitado en este navegador). No cambia nada a los demás.
+  const DEFAULTS = {
+    on: true, thick: 17, glow: 100, react: 100, sparks: true, move: null,
+    mode: 'portada', hue: 26, angle: 73, sat: 100, lum: 50,
+    reloj: true, letra: true, portadas: true, letraTam: 100,
+  };
+  const keyOf = () => (S.user ? `sm_config:${S.user.username.toLowerCase()}` : 'sm_config');
+  let prefs = { ...DEFAULTS };
+  function loadPrefs() { prefs = { ...DEFAULTS, ...store.get('sm_luz', {}), ...store.get(keyOf(), {}) }; }
+  loadPrefs();
   const moves = () => prefs.move ?? !calm.matches; // sin elegir, se respeta «reducir movimiento» del sistema
+  let cover = paletteOf(null), coverImg = null;
+  const palette = () => colorsOf(prefs) || cover;
   const seedOf = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  let seed = 0;
-  const light = new EdgeLight($('#luz'), () => ({ playing: S.welcomed && !!S.current && !S.pb.paused, pos: expectedPos(), seed }));
+  let seed = 0, frames = null, tock = 0;
+  const dlg = $('#luz-dialog'), amb = $('#amb');
+  const light = new EdgeLight($('#luz'), () => ({ playing: dlg.open || (S.welcomed && !!S.current && !S.pb.paused), pos: S.current && !S.pb.paused ? expectedPos() : performance.now() / 1000, seed }));
   window.__luz = light;
 
-  const dlg = $('#luz-dialog');
   const real = $('#luz-real');
   const paint = (el) => el.style.setProperty('--p', `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
+  const wheel = new Rueda($('#rueda'), () => prefs, (d) => change({ ...d, mode: prefs.mode === 'portada' ? 'tono' : prefs.mode }));
+  const RANGES = { thick: '', glow: ' %', react: ' %', sat: ' %', lum: ' %', letraTam: ' %' };
+  const CHECKS = ['on', 'sparks', 'move', 'reloj', 'letra', 'portadas'];
+  function change(d) { Object.assign(prefs, d); applyPrefs(true); }
   function applyPrefs(save) {
-    light.set({ on: prefs.on, thick: prefs.thick, glow: prefs.glow / 100, sparks: prefs.sparks, move: moves() });
-    $('#luz-move').checked = moves();
-    document.body.classList.toggle('con-movimiento', prefs.move === true);
-    $('#luz-on').checked = prefs.on; $('#luz-sparks').checked = prefs.sparks;
-    $('#luz-thick').value = prefs.thick; $('#luz-glow').value = prefs.glow;
-    paint($('#luz-thick')); paint($('#luz-glow'));
+    light.set({ on: prefs.on, thick: prefs.thick, glow: prefs.glow / 100, react: prefs.react / 100, sparks: prefs.sparks, move: moves() });
+    for (const k of CHECKS) $(`#cfg-${k}`).checked = k === 'move' ? moves() : prefs[k];
+    for (const [k, unit] of Object.entries(RANGES)) { const el = $(`#cfg-${k}`); el.value = prefs[k]; paint(el); $(`#cfg-${k}-v`).textContent = prefs[k] + unit; }
+    for (const b of document.querySelectorAll('#cfg-modo .seg-btn')) { b.classList.toggle('on', b.dataset.modo === prefs.mode); b.setAttribute('aria-pressed', String(b.dataset.modo === prefs.mode)); }
     $('#btn-luz').classList.toggle('on', prefs.on);
-    if (save) store.set('sm_luz', prefs);
+    document.body.classList.toggle('con-movimiento', prefs.move === true);
+    amb.classList.toggle('sin-reloj', !prefs.reloj); amb.classList.toggle('sin-letra', !prefs.letra); amb.classList.toggle('sin-portadas', !prefs.portadas);
+    document.body.style.setProperty('--letra', prefs.letraTam / 100);
+    paintColors(true);
+    if (save) store.set(keyOf(), prefs);
   }
-  $('#luz-on').addEventListener('change', (e) => { prefs.on = e.target.checked; applyPrefs(true); });
-  $('#luz-sparks').addEventListener('change', (e) => { prefs.sparks = e.target.checked; applyPrefs(true); });
-  $('#luz-move').addEventListener('change', (e) => { prefs.move = e.target.checked; applyPrefs(true); });
-  $('#luz-thick').addEventListener('input', (e) => { prefs.thick = Number(e.target.value); applyPrefs(true); });
-  $('#luz-glow').addEventListener('input', (e) => { prefs.glow = Number(e.target.value); applyPrefs(true); });
-  $('#btn-luz').addEventListener('click', () => dlg.showModal());
+  function paintColors(fast) {
+    const list = palette();
+    light.colors(list, fast);
+    document.body.style.setProperty('--luz-1', `rgb(${list[0]})`);
+    frames = coverImg ? makeIcons(coverImg, list) : null;
+    if (!dlg.open) return;
+    wheel.draw(list);
+    const own = prefs.mode !== 'portada';
+    if (document.activeElement !== $('#cfg-hex')) $('#cfg-hex').value = toHex(list[0]);
+    $('#cfg-datos').textContent = own ? `Tono ${Math.round(prefs.hue)}°${prefs.mode === 'paleta' ? ` · Ángulo ${prefs.angle}°` : ''}` : 'Colores de la portada';
+    $('#cfg-ayuda').textContent = {
+      portada: 'La luz toma los colores de la imagen que está sonando. Toca la rueda para elegir los tuyos.',
+      tono: 'Un solo tono. Arrastra el punto por la rueda o escribe el código del color.',
+      paleta: 'Cuatro colores que combinan. El punto grande gira la paleta; los de los lados abren o cierran el ángulo.',
+      arcoiris: 'Todos los colores a la vez. Gira el punto para mover el arcoíris.',
+    }[prefs.mode];
+  }
+  for (const k of CHECKS) $(`#cfg-${k}`).addEventListener('change', (e) => change({ [k]: e.target.checked }));
+  for (const k of Object.keys(RANGES)) $(`#cfg-${k}`).addEventListener('input', (e) => change({ [k]: Number(e.target.value), ...((k === 'sat' || k === 'lum') && prefs.mode === 'portada' ? { mode: 'tono' } : {}) }));
+  for (const b of document.querySelectorAll('#cfg-modo .seg-btn')) b.addEventListener('click', () => change({ mode: b.dataset.modo }));
+  $('#cfg-hex').addEventListener('input', (e) => { const w = hexToWheel(e.target.value); if (w) change({ ...w, mode: prefs.mode === 'portada' || prefs.mode === 'arcoiris' ? 'tono' : prefs.mode }); });
+  $('#cfg-hex').addEventListener('blur', () => paintColors(true));
+  $('#cfg-reset').addEventListener('click', () => { const { move } = prefs; prefs = { ...DEFAULTS, move }; applyPrefs(true); });
+  $('#btn-luz').addEventListener('click', () => { dlg.showModal(); applyPrefs(false); });
   $('#luz-close').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('close', () => light.wake());
   light.onlisten = (on) => {
     real.textContent = on ? 'Dejar de escuchar' : 'Usar el ritmo real';
     $('#luz-real-hint').textContent = on
@@ -50,22 +87,19 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
       else if (e.name !== 'NotAllowedError') toast('Tu navegador no permite escuchar la pestaña.', 'error');
     }
   });
-  applyPrefs(false);
-
   // Windows o el celular pueden pedir «menos movimiento»: se pregunta una sola vez en vez de dejar la luz quieta sin explicación
   function offerMotion() {
-    if (prefs.move !== undefined || !calm.matches || !prefs.on || store.get('sm_luz_aviso')) return;
+    if (prefs.move !== null || !calm.matches || !prefs.on || store.get('sm_luz_aviso')) return;
     store.set('sm_luz_aviso', true);
     const box = h('div', { class: 'toast toast-accion', role: 'status' }, 'Tu dispositivo pide menos animaciones, por eso la luz está quieta.',
-      h('button', { class: 'btn btn-small btn-primary', type: 'button', onclick: () => { prefs.move = true; applyPrefs(true); box.remove(); } }, 'Que se mueva'),
-      h('button', { class: 'btn btn-small', type: 'button', onclick: () => { prefs.move = false; applyPrefs(true); box.remove(); } }, 'Dejarla quieta'));
+      h('button', { class: 'btn btn-small btn-primary', type: 'button', onclick: () => { change({ move: true }); box.remove(); } }, 'Que se mueva'),
+      h('button', { class: 'btn btn-small', type: 'button', onclick: () => { change({ move: false }); box.remove(); } }, 'Dejarla quieta'));
     $('#toasts').append(box);
   }
 
   // ---------------------------------------------------------------- icono de la pestaña
   const icon = $('link[rel=icon]');
   const plainIcon = icon.href;
-  let frames = null, tock = 0;
   function makeIcons(img, colors) {
     const draw = (ring) => {
       const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -187,7 +221,6 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
   }
 
   // ---------------------------------------------------------------- modo ambiente
-  const amb = $('#amb');
   let ambient = false, idle = 0;
   const wakeUp = () => { amb.classList.remove('quieto'); clearTimeout(idle); idle = setTimeout(() => { if (!amb.querySelector(':focus-visible')) amb.classList.add('quieto'); }, 4000); };
   function setAmbient(on) {
@@ -234,12 +267,11 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
     coverUrl = url;
     const img = await loadCover(url);
     if (url !== coverUrl) return;
-    const colors = paletteOf(img);
-    light.colors(colors);
-    frames = img ? makeIcons(img, colors) : null;
-    document.body.style.setProperty('--luz-1', `rgb(${colors[0]})`);
+    coverImg = img; cover = paletteOf(img);
+    paintColors(false);
   }
   function update() {
+    whoami();
     const cur = S.current;
     seed = seedOf(cur ? cur.r : '');
     if (cur) offerMotion();
@@ -261,6 +293,9 @@ export function initScene({ S, store, send, toast, expectedPos, canControl, fmtT
     }
     $('#amb-tiempo').textContent = S.current ? fmtTime(Math.max(0, d ? Math.min(pos, d) : pos)) : '';
   }
+  applyPrefs(false);
+  let owner = keyOf();
+  function whoami() { if (keyOf() !== owner) { owner = keyOf(); loadPrefs(); applyPrefs(false); } }
   function leave() { setAmbient(false); if (light.listener) light.listen(false); past.length = 0; lastItem = null; update(); }
   return { update, tick, queue: renderFan, transport: renderBar, leave };
 }

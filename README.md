@@ -7,6 +7,8 @@ Una página web para escuchar música **al mismo tiempo** con tus amigos. Pegan 
 - **Buscador** de YouTube Music, YouTube, SoundCloud y Spotify. Tú eliges con qué plataforma se reproduce.
 - Cambiar de canción, pausar o adelantar lo ve **todo el mundo**. El **volumen es individual**.
 - **Luz del contorno**: un resplandor alrededor de la pantalla con los colores de la portada, que late con la música. Se ajusta con el botón del sol. En Chrome o Edge de PC puede seguir el **ritmo real** si compartes el audio de la pestaña.
+- **Configuración de cada quien** (botón de los controles): color de la portada, un tono, una paleta de cuatro colores con rueda, o arcoíris; grosor, brillo, golpes, y qué se ve en el modo Ambiente. Se guarda en cada navegador, por cuenta.
+- **Luz en todo el escritorio** (Windows 10 y 11): programa aparte, `LuzSala.exe`, que se descarga desde esa misma ventana. Sigue cualquier música que suene en la PC.
 - **Cambiar de plataforma sin cortar la canción**: YT Music, YouTube y SoundCloud, en el mismo segundo. Si una falla, la sala prueba en las otras antes de saltarla.
 - **Seguir con parecidas**: cuando se acaba la cola, continúa con canciones similares.
 - **Letra sincronizada** (de LRCLIB) y **modo Ambiente** a pantalla completa con video, letra, reloj y portadas.
@@ -59,6 +61,10 @@ El audio va directo entre navegadores. Algunas redes (datos móviles, escuelas) 
 - Las cuentas se guardan en `data/users.json` con las contraseñas cifradas. No compartas la carpeta `data`.
 - YouTube y SoundCloud no ofrecen una API pública abierta para esto, así que se usan sus servicios no oficiales (la librería `youtubei.js` y el acceso web de SoundCloud). Si un día algo deja de buscar, `npm update youtubei.js` suele arreglarlo. Pegar un link directo de una canción tiene respaldo y casi siempre sigue funcionando.
 
+## Luz de la Sala (programa de escritorio)
+
+El código está en `luz-escritorio/LuzSala.cs`. Se compila con doble clic en `luz-escritorio/compilar.bat` (usa el compilador que ya trae Windows) y queda en `public/descargas/`. Escucha la salida de audio del sistema, nunca el micrófono, y toma la portada de los controles multimedia de Windows. No está firmado, así que Windows puede mostrar un aviso la primera vez.
+
 ## Pruebas
 
 ```
@@ -73,5 +79,5 @@ server/index.js      salas, cola, reproducción sincronizada, charla, señalizac
 server/providers.js  detectar links, expandir playlists, buscar (YouTube, SoundCloud, Spotify)
 server/letras.js     letra sincronizada (LRCLIB)
 server/auth.js       cuentas
-public/              la página (app.js, player.js, voice.js, luz.js, escena.js, styles.css)
+public/              la página (app.js, player.js, voice.js, luz.js, rueda.js, escena.js, styles.css)
 ```
